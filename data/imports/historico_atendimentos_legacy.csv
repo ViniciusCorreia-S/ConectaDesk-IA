@@ -1,0 +1,85 @@
+﻿protocolo;data_hora;pergunta;status;resposta;departamento;fonte
+CD-20261210-162148-ADD66B;2026-12-10T16:21:48-03:00;Como faço para solicitar minhas férias?;respondido;Olá! Para solicitar suas férias na Conecta;Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261210-162700-9D6475;2026-12-10T16:27:00-03:00;Como faço para solicitar minhas férias?;respondido;Para solicitar suas férias na ConectaTech, você;Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261210-163112-F4FC28;2026-12-10T16:31:12-03:00;Qual é a política de licença para estudos no exterior?;encaminhar;Não encontrei informações suficientes. Sua solicitação será encaminhada para atendimento humano.;;
+CD-20261210-172546-0D14A7;2026-12-10T17:25:46-03:00;Como faço para solicitar minhas férias?;respondido;"Olá! Para solicitar suas férias na ConectaTech, você deve seguir o procedimento abaixo:
+
+1. Registre a solicitação de férias no **portal interno**, informando o período desejado.
+2. Seu **gestor** irá avaliar o pedido com base no planejamento da equipe.
+3. Após a aprovação da gestão, o **RH** realizará a confirmação do registro.";Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261211-162115-1173E3;2026-12-11T16:21:15-03:00;Como faço para solicitar minhas férias?;respondido;"Olá! Para solicitar suas férias na ConectaTech, você deve seguir o seguinte procedimento:
+
+1. Registre a solicitação de férias no **portal interno** informando o período desejado;
+2. Seu **gestor** irá avaliar o pedido com base no planejamento da equipe;
+3. Após a aprovação do gestor, o **Recursos Humanos (RH)** confirmará o registro.
+
+Qualquer dúvida adicional, fico à disposição!";Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261211-162231-92EB0A;2026-12-11T16:22:31-03:00;Como recupero minha senha corporativa?;respondido;"Olá! Para recuperar sua senha corporativa na ConectaTech, siga o procedimento abaixo:
+
+1. Acesse a tela de login e clique na opção **""Esqueci minha senha""**.
+2. Siga as instruções de verificação que aparecerão na tela para concluir a redefinição.
+
+Caso você não consiga concluir o processo ou sua conta esteja bloqueada, será necessário **abrir um chamado para o suporte de TI**. 
+
+*Lembrete de segurança: nunca compartilhe sua senha com outra pessoa.*";Tecnologia da Informação;Manual fictício de Tecnologia da Informação
+CD-20261211-162254-770CBD;2026-12-11T16:22:54-03:00;Como faço a prestação de contas de uma viagem?;respondido;"Para realizar a prestação de contas de uma viagem na ConectaTech, você deve seguir o seguinte procedimento:
+
+1. Acesse o portal interno e preencha o formulário de prestação de contas.
+2. Anexe os comprovantes de todas as despesas realizadas.
+3. O seu gestor fará a conferência das informações e encaminhará o registro para o Financeiro.
+
+*Observação:* Caso haja despesas sem comprovantes ou fora das regras internas, elas precisarão passar por uma avaliação do Financeiro.";Financeiro;Manual fictício do Financeiro
+CD-20261211-162259-745E80;2026-12-11T16:22:59-03:00;Como reservo uma sala para uma reunião?;respondido;"Olá! Para reservar uma sala de reunião na ConectaTech, siga o procedimento abaixo:
+
+1. Acesse o portal interno e consulte a agenda de salas.
+2. Selecione um horário que esteja disponível.
+3. Ao registrar a reserva, informe:
+   - Data;
+   - Horário;
+   - Duração;
+   - Finalidade da reunião.
+
+Caso não haja disponibilidade de salas, você deve escolher outro horário ou entrar em contato diretamente com o setor Administrativo.";Administrativo;Manual fictício Administrativo
+CD-20261211-162600-06A1A0;2026-12-11T16:26:00-03:00;Qual é a política de licença para estudos no exterior?;encaminhar;Não encontrei informações suficientes. Sua solicitação será encaminhada para atendimento humano.;;
+CD-20261211-162600-B609EA;2026-12-11T16:26:00-03:00;;entrada_invalida;Digite uma pergunta válida.;;
+CD-20261211-162600-B7CFE7;2026-12-11T16:26:00-03:00;Teste controlado de falha da integração.;erro_api;Não foi possível processar a solicitação.;;
+CD-20261211-172538-7099BA;2026-12-11T17:25:38-03:00;Como faço para solicitar minhas férias?;respondido;"Olá! Para solicitar suas férias na ConectaTech, você deve seguir o seguinte procedimento:
+
+1. Registre a solicitação de férias no portal interno, informando o período desejado.
+2. Seu gestor irá avaliar o pedido de acordo com o planejamento da equipe.
+3. Após a aprovação do gestor, o setor de Recursos Humanos fará a confirmação do registro.";Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261211-172645-EBDAB1;2026-12-11T17:26:45-03:00;Qual é a política de licença para estudos no exterior?;encaminhar;Não encontrei informações suficientes. Sua solicitação será encaminhada para atendimento humano.;;
+CD-20261211-172645-E055A5;2026-12-11T17:26:45-03:00;Como faço para solicitar minhas férias?;respondido;"Olá! Para solicitar suas férias na ConectaTech, você deve seguir o seguinte procedimento:
+
+1. Registre a solicitação de férias no portal interno, informando o período desejado;
+2. O seu gestor avaliará o pedido com base no planejamento da equipe;
+3. Após a aprovação do gestor, o RH realizará a confirmação do registro.";Recursos Humanos;Manual fictício de Recursos Humanos
+CD-20261211-172802-EA4FE9;2026-12-11T17:28:02-03:00;Como recupero minha senha corporativa?;respondido;"Olá! Para recuperar sua senha corporativa na ConectaTech, siga os passos abaixo:
+
+1. Na tela de acesso, clique na opção **""Esqueci minha senha""** e siga as instruções de verificação que serão apresentadas.
+2. Caso você não consiga concluir a redefinição ou se a sua conta estiver bloqueada, abra um chamado para o suporte de TI.
+
+*Lembre-se: nunca compartilhe sua senha com outra pessoa.*";Tecnologia da Informação;Manual fictício de Tecnologia da Informação
+CD-20261211-172901-EB2D4E;2026-12-11T17:29:01-03:00;Como faço a prestação de contas de uma viagem?;respondido;"Para realizar a prestação de contas de uma viagem na ConectaTech, siga o procedimento abaixo:
+
+1. Acesse o portal interno e preencha o **formulário de prestação de contas**;
+2. Anexe os **comprovantes** das despesas realizadas;
+3. O seu gestor fará a conferência das informações e encaminhará o registro ao departamento **Financeiro**.
+
+*Atenção:* Despesas sem comprovantes ou que estejam fora das regras internas dependerão de avaliação do Financeiro. 
+
+*(Nota: Prazos específicos ou detalhes sobre o preenchimento do formulário não constam na documentação disponível).*";Financeiro;Manual fictício do Financeiro
+CD-20261211-173022-D82B57;2026-12-11T17:30:22-03:00;Como reservo uma sala para uma reunião?;respondido;"Olá! Para reservar uma sala de reunião na ConectaTech, siga o procedimento abaixo:
+
+1. Acesse o portal interno e consulte a agenda de salas.
+2. Selecione um horário que esteja disponível.
+3. Ao registrar a reserva, informe:
+   - Data;
+   - Horário;
+   - Duração;
+   - Finalidade da reunião.
+
+Caso não encontre disponibilidade, você deve escolher outro horário ou entrar em contato diretamente com o setor Administrativo.";Administrativo;Manual fictício Administrativo
+CD-20261211-173129-D75832;2026-12-11T17:31:29-03:00;Qual é a política de licença para estudos no exterior?;encaminhar;Não encontrei informações suficientes. Sua solicitação será encaminhada para atendimento humano.;;
+CD-20261211-173129-3286C1;2026-12-11T17:31:29-03:00;;entrada_invalida;Digite uma pergunta válida.;;
+CD-20261211-173129-1A2071;2026-12-11T17:31:29-03:00;Teste controlado de falha da integração.;erro_api;Não foi possível processar a solicitação.;;

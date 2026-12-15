@@ -1,0 +1,15 @@
+﻿data_hora;teste;protocolo;status_esperado;status_obtido;aprovado;registro_salvo
+2026-12-11T16:22:31-03:00;RH - Férias;CD-20261211-162115-1173E3;respondido;respondido;True;True
+2026-12-11T16:22:54-03:00;TI - Senha;CD-20261211-162231-92EB0A;respondido;respondido;True;True
+2026-12-11T16:22:59-03:00;Financeiro - Prestação de contas;CD-20261211-162254-770CBD;respondido;respondido;True;True
+2026-12-11T16:26:00-03:00;Administrativo - Reserva de salas;CD-20261211-162259-745E80;respondido;respondido;True;True
+2026-12-11T16:26:00-03:00;Pergunta desconhecida;CD-20261211-162600-06A1A0;encaminhar;encaminhar;True;True
+2026-12-11T16:26:00-03:00;Pergunta vazia;CD-20261211-162600-B609EA;entrada_invalida;entrada_invalida;True;True
+2026-12-11T16:26:00-03:00;Falha simulada da API;CD-20261211-162600-B7CFE7;erro_api;erro_api;True;True
+2026-12-11T17:28:02-03:00;RH - Férias;CD-20261211-172645-E055A5;respondido;respondido;True;True
+2026-12-11T17:29:01-03:00;TI - Senha;CD-20261211-172802-EA4FE9;respondido;respondido;True;True
+2026-12-11T17:30:22-03:00;Financeiro - Prestação de contas;CD-20261211-172901-EB2D4E;respondido;respondido;True;True
+2026-12-11T17:31:29-03:00;Administrativo - Reserva de salas;CD-20261211-173022-D82B57;respondido;respondido;True;True
+2026-12-11T17:31:29-03:00;Pergunta desconhecida;CD-20261211-173129-D75832;encaminhar;encaminhar;True;True
+2026-12-11T17:31:29-03:00;Pergunta vazia;CD-20261211-173129-3286C1;entrada_invalida;entrada_invalida;True;True
+2026-12-11T17:31:29-03:00;Falha simulada da API;CD-20261211-173129-1A2071;erro_api;erro_api;True;True

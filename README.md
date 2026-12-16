@@ -4,17 +4,17 @@ Aplicação web de atendimento inteligente da ConectaTech (organização fictíc
 
 ## Etapa atual
 
-Esta versão inicial prepara a autenticação de usuários com Supabase Auth:
+Esta versão prepara a autenticação com Supabase Auth:
 
 - Cadastro com nome, e-mail e senha.
-- Confirmação do cadastro por código de e-mail.
+- Confirmação de cadastro por link usando `token_hash`.
 - Login com e-mail e senha.
-- Solicitação de recuperação de senha por e-mail.
-- Redefinição de senha utilizando código de recuperação.
+- Solicitação de recuperação de senha por link.
+- Redefinição da senha após validação do link.
 - Perfil de acesso (`user`, `attendant` ou `admin`).
-- Proteção inicial do painel após o login.
+- Proteção inicial da área autenticada.
 
-As áreas de atendimento, protocolos, fila de atendentes, administração e integração Gemini ainda serão implementadas nas próximas etapas.
+As áreas de atendimento, protocolos, fila de atendentes, administração e integração Gemini serão implementadas nas próximas etapas.
 
 ## 1. Preparar o ambiente no Windows
 
@@ -37,38 +37,23 @@ Se o PowerShell bloquear a ativação do ambiente, use o terminal CMD e execute:
 ## 2. Configurar o Supabase
 
 1. Crie um projeto no Supabase.
-2. No painel do projeto, copie a URL e a chave publicável (anon/public key).
-3. Abra `Project Settings > API Keys` (a nomenclatura pode variar conforme a versão do painel).
-4. No SQL Editor, execute todo o conteúdo de `database/schema.sql`.
-5. Em `Authentication > Providers > Email`, mantenha a confirmação de e-mail habilitada.
-6. Em `Authentication > Email Templates`, ajuste os modelos de confirmação e recuperação para exibir o token numérico usando `{{ .Token }}`. O modelo de confirmação deve permitir que o usuário copie o código; o modelo de recuperação também deve exibir o código.
-7. Configure o limite de validade e os limites de envio conforme as opções do projeto.
+2. Copie a URL do projeto e a chave publicável.
+3. No SQL Editor, execute `database/schema.sql` (já realizado na configuração inicial).
+4. Em `Authentication > Sign In / Providers > Email`, habilite Email, novos cadastros e confirmação de e-mail.
+5. Em `Authentication > URL Configuration`, configure `Site URL` como `http://localhost:8501` e adicione `http://localhost:8501/**` em `Redirect URLs`.
+6. Configure SMTP próprio para permitir envio aos seus destinatários e personalização dos modelos de e-mail. Consulte `docs/CONFIGURACAO_SUPABASE.md`.
+7. Nos modelos `Confirm signup` e `Reset Password`, utilize `{{ .TokenHash }}` e os parâmetros `type=email` e `type=recovery`, conforme os exemplos da documentação do projeto.
 
-Exemplo de conteúdo para o modelo **Confirm signup**:
-
-```html
-<h2>Confirme seu cadastro no ConectaDesk IA</h2>
-<p>Use este código para confirmar seu endereço de e-mail:</p>
-<p><strong>{{ .Token }}</strong></p>
-```
-
-Exemplo de conteúdo para o modelo **Reset password**:
-
-```html
-<h2>Redefinição de senha</h2>
-<p>Use este código para redefinir sua senha:</p>
-<p><strong>{{ .Token }}</strong></p>
-```
-
-O fluxo de recuperação por código depende desses modelos. O envio de e-mails em uso real poderá exigir SMTP próprio, pois o serviço de e-mail padrão do Supabase possui limites reduzidos para testes.
+Projetos Free criados a partir de 3 de junho de 2026 não podem editar modelos de e-mail enquanto usam o SMTP padrão do Supabase. O SMTP próprio pode ser configurado no plano Free.
 
 ## 3. Configurar as credenciais localmente
 
 1. Dentro de `.streamlit`, copie `secrets.toml.example` para `secrets.toml`.
-2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` com os valores do seu projeto.
-3. Nunca compartilhe esse arquivo nem o envie ao GitHub.
+2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
+3. Mantenha `APP_BASE_URL = "http://localhost:8501"` nos testes locais.
+4. Nunca compartilhe `secrets.toml` nem o envie ao GitHub.
 
-A chave publicável/anon é destinada ao uso do cliente e deve ser combinada com as políticas RLS. Não utilize `service_role` ou uma chave `sb_secret_` nesta aplicação.
+Use somente a chave publicável/anon. Não utilize `service_role` ou uma chave `sb_secret_` nesta aplicação.
 
 ## 4. Executar
 
@@ -82,9 +67,7 @@ O navegador abrirá a tela de cadastro/login.
 
 ## 5. Criar o primeiro administrador
 
-Por segurança, qualquer pessoa que se cadastrar recebe apenas o papel `user`. O formulário público não permite selecionar `attendant` ou `admin`.
-
-Depois de criar e confirmar sua própria conta, execute no SQL Editor do Supabase, substituindo o e-mail:
+Após criar e confirmar sua própria conta, execute no SQL Editor do Supabase, substituindo o e-mail:
 
 ```sql
 update public.profiles
@@ -94,7 +77,7 @@ where id = (
 );
 ```
 
-Os perfis de atendente também devem ser atribuídos por um administrador autorizado no banco, até que a tela de gestão de usuários seja implementada.
+O cadastro público sempre cria o papel `user`. Os papéis de atendente e administrador são atribuídos administrativamente.
 
 ## 6. Testes locais
 
@@ -104,9 +87,17 @@ Execute:
 python -m unittest discover -s tests -v
 ```
 
-Os testes desta etapa verificam as validações locais. O cadastro, login, confirmação e recuperação reais exigem um projeto Supabase configurado.
+Os testes automatizados verificam validações de entrada, solicitação de cadastro, verificação de `token_hash`, recuperação de senha e leitura do perfil. O cadastro, login, confirmação e recuperação reais exigem um projeto Supabase e SMTP configurados.
 
-## Estrutura
+## 7. Segurança e limitações
+
+- A chave publicável é usada em conjunto com políticas RLS.
+- Senhas nunca são gravadas em tabelas próprias ou arquivos.
+- Os links usam `token_hash` de uso único; os parâmetros são removidos da URL ao iniciar a validação.
+- Tokens de sessão permanecem no cliente da sessão Streamlit atual.
+- O fluxo real de e-mail deve ser testado no Supabase configurado.
+
+## Estrutura principal
 
 ```text
 ConectaDesk-IA/
@@ -118,19 +109,7 @@ ConectaDesk-IA/
 ├── database/
 │   └── schema.sql
 ├── data/
-│   ├── seed/
-│   └── imports/
 ├── docs/
 ├── tests/
-├── .streamlit/
-├── requirements.txt
-└── README.md
+└── .streamlit/
 ```
-
-## Segurança e limitações desta etapa
-
-- A sessão do cliente Supabase permanece na sessão ativa do Streamlit. Nesta versão inicial, um recarregamento completo do navegador pode exigir novo login.
-- A tabela `profiles` permite que cada usuário autenticado leia somente o próprio perfil.
-- Usuários não podem inserir ou alterar seu papel pela interface pública.
-- Nunca armazene senhas ou tokens em CSV, logs ou código-fonte.
-- As funções de atendimento e os dados privados serão protegidos com políticas RLS próprias quando forem desenvolvidos.

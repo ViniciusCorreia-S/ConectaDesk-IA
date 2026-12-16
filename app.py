@@ -1,20 +1,24 @@
 """Ponto de entrada do ConectaDesk IA.
 
-Esta primeira etapa implementa somente autenticação e proteção inicial do painel.
-As funcionalidades de atendimento serão adicionadas em etapas posteriores.
+Esta etapa implementa cadastro, confirmação por link, login e recuperação de
+senha com Supabase Auth. As áreas de atendimento serão adicionadas depois.
 """
 
 import streamlit as st
 
-from repositories.supabase_client import get_supabase_client, get_missing_config
+from repositories.supabase_client import (
+    build_auth_redirect_url,
+    get_missing_config,
+    get_supabase_client,
+)
 from services.auth_service import (
+    complete_password_reset,
     get_authenticated_profile,
+    request_password_reset,
     sign_in,
     sign_out,
     sign_up,
-    verify_signup_code,
-    request_password_reset,
-    complete_password_reset,
+    verify_email_token_hash,
 )
 
 
@@ -25,8 +29,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-
-# Estilo inicial simples. A identidade visual completa será feita na etapa da interface.
 st.markdown(
     """
     <style>
@@ -38,12 +40,17 @@ st.markdown(
 )
 
 
+def _query_value(name: str) -> str:
+    value = st.query_params.get(name, "")
+    return str(value or "").strip()
+
+
 def show_setup_message(missing: list[str]) -> None:
     st.title("💬 ConectaDesk IA")
     st.subheader("Configure a conexão com o Supabase")
     st.info(
         "A estrutura do projeto foi criada. Para habilitar cadastro, login e recuperação "
-        "de senha, informe as credenciais do seu projeto Supabase."
+        "de senha, informe as configurações do seu projeto Supabase."
     )
     st.markdown("**Configurações ausentes:**")
     for item in missing:
@@ -54,10 +61,102 @@ def show_setup_message(missing: list[str]) -> None:
     )
 
 
+def process_auth_callback(client) -> None:
+    """Valida token_hash de confirmação ou recuperação recebido na URL.
+
+    O token_hash é de uso único. Ele é mantido apenas em memória durante esta
+    execução e os parâmetros são removidos da URL logo após o processamento.
+    """
+    token_hash = _query_value("token_hash")
+    token_type = _query_value("type")
+    action = _query_value("cd_action")
+    auth_error = _query_value("error_description") or _query_value("error")
+
+    if not token_hash and not auth_error:
+        return
+
+    # Limpa a URL antes de fazer outras operações, evitando reutilização acidental.
+    st.query_params.clear()
+
+    if auth_error:
+        st.session_state["auth_flash_error"] = (
+            "O Supabase não conseguiu validar o link. Ele pode ter expirado ou já ter sido usado. "
+            "Solicite um novo e-mail e tente novamente."
+        )
+        return
+
+    expected_types = {"signup": "email", "recovery": "recovery"}
+    if action not in expected_types or token_type != expected_types[action]:
+        st.session_state["auth_flash_error"] = (
+            "O link de autenticação está incompleto ou possui um tipo inválido. "
+            "Inicie novamente o cadastro ou a recuperação."
+        )
+        return
+
+    ok, message, user_id = verify_email_token_hash(client, token_hash, token_type)
+    if not ok or not user_id:
+        st.session_state["auth_flash_error"] = message
+        return
+
+    if action == "recovery":
+        st.session_state["password_reset_ready"] = True
+        st.session_state["auth_flash_success"] = (
+            "Link validado. Agora escolha sua nova senha."
+        )
+        return
+
+    profile, profile_error = get_authenticated_profile(client, user_id)
+    if profile:
+        st.session_state["current_profile"] = profile
+        st.session_state["auth_flash_success"] = (
+            "E-mail confirmado. Sua conta do ConectaDesk IA está pronta."
+        )
+    else:
+        st.session_state["auth_flash_error"] = (
+            profile_error or "O e-mail foi confirmado, mas não foi possível carregar seu perfil."
+        )
+
+
+def _show_flash_messages() -> None:
+    error_message = st.session_state.pop("auth_flash_error", None)
+    success_message = st.session_state.pop("auth_flash_success", None)
+    if error_message:
+        st.error(error_message)
+    if success_message:
+        st.success(success_message)
+
+
+def show_password_reset_screen(client) -> None:
+    st.title("💬 ConectaDesk IA")
+    st.subheader("Criar nova senha")
+    st.info("Seu link de recuperação foi validado. Informe uma nova senha para sua conta.")
+
+    with st.form("password_reset_form"):
+        new_password = st.text_input("Nova senha", type="password")
+        confirm_password = st.text_input("Confirme a nova senha", type="password")
+        submitted = st.form_submit_button("Salvar nova senha", use_container_width=True)
+
+    if submitted:
+        ok, message = complete_password_reset(client, new_password, confirm_password)
+        if ok:
+            st.session_state.pop("password_reset_ready", None)
+            st.session_state.pop("current_profile", None)
+            st.session_state["auth_flash_success"] = message
+            st.rerun()
+        else:
+            st.error(message)
+
+    if st.button("Voltar para o login", key="cancel_password_reset"):
+        sign_out(client)
+        st.session_state.pop("password_reset_ready", None)
+        st.rerun()
+
+
 def show_auth_screen(client) -> None:
     st.title("💬 ConectaDesk IA")
     st.caption("Atendimento inteligente, humano e acessível.")
     st.write("Entre na sua conta ou crie seu cadastro para continuar.")
+    _show_flash_messages()
 
     login_tab, register_tab, recovery_tab = st.tabs(
         ["Entrar", "Criar conta", "Recuperar senha"]
@@ -79,7 +178,6 @@ def show_auth_screen(client) -> None:
                     st.success("Login realizado com sucesso.")
                     st.rerun()
                 else:
-                    # Não mantém uma sessão sem perfil válido e sem autorização conhecida.
                     sign_out(client)
                     st.error(profile_error or "Não foi possível carregar seu perfil.")
             else:
@@ -88,28 +186,12 @@ def show_auth_screen(client) -> None:
     with register_tab:
         st.subheader("Crie sua conta")
         pending_email = st.session_state.get("pending_signup_email")
-
         if pending_email:
-            st.info(f"Enviamos um código de confirmação para **{pending_email}**.")
-            with st.form("signup_verify_form"):
-                code = st.text_input("Código recebido por e-mail", max_chars=8)
-                verify_submitted = st.form_submit_button(
-                    "Confirmar cadastro", use_container_width=True
-                )
-            if verify_submitted:
-                ok, message, user_id = verify_signup_code(client, pending_email, code)
-                if ok and user_id:
-                    profile, profile_error = get_authenticated_profile(client, user_id)
-                    if profile:
-                        st.session_state["current_profile"] = profile
-                        st.session_state.pop("pending_signup_email", None)
-                        st.success("E-mail confirmado. Sua conta está pronta.")
-                        st.rerun()
-                    else:
-                        st.error(profile_error or "Cadastro confirmado, mas não foi possível carregar o perfil.")
-                else:
-                    st.error(message)
-            if st.button("Cancelar confirmação", key="cancel_signup"):
+            st.info(
+                f"Enviamos um link de confirmação para **{pending_email}**. "
+                "Abra o link no mesmo endereço do ConectaDesk IA em que iniciou o cadastro."
+            )
+            if st.button("Voltar ao formulário", key="cancel_signup_notice"):
                 st.session_state.pop("pending_signup_email", None)
                 st.rerun()
         else:
@@ -125,73 +207,64 @@ def show_auth_screen(client) -> None:
                 )
 
             if register_submitted:
-                ok, message, needs_confirmation = sign_up(
-                    client, full_name, email, password, confirm_password
-                )
-                if ok and needs_confirmation:
-                    st.session_state["pending_signup_email"] = email.strip().lower()
-                    st.success(message)
-                    st.rerun()
-                elif ok:
-                    # Se o projeto dispensar confirmação, o cadastro pode criar sessão imediata.
-                    try:
-                        user_response = client.auth.get_user()
-                        user = getattr(user_response, "user", None)
-                        if user:
-                            profile, profile_error = get_authenticated_profile(client, str(user.id))
-                            if profile:
-                                st.session_state["current_profile"] = profile
-                                st.success(message)
-                                st.rerun()
-                            else:
-                                st.error(profile_error or message)
-                        else:
-                            st.success(message + " Faça login para continuar.")
-                    except Exception:
-                        st.success(message + " Faça login para continuar.")
+                try:
+                    redirect_to = build_auth_redirect_url("signup")
+                    ok, message, needs_confirmation = sign_up(
+                        client, full_name, email, password, confirm_password, redirect_to
+                    )
+                except (RuntimeError, ValueError) as error:
+                    st.error(str(error))
                 else:
-                    st.error(message)
+                    if ok and needs_confirmation:
+                        st.session_state["pending_signup_email"] = email.strip().lower()
+                        st.success(message)
+                        st.info(
+                            "Abra o link recebido por e-mail. A confirmação será processada "
+                            "quando você retornar a esta aplicação."
+                        )
+                    elif ok:
+                        try:
+                            user_response = client.auth.get_user()
+                            user = getattr(user_response, "user", None)
+                            if user:
+                                profile, profile_error = get_authenticated_profile(
+                                    client, str(user.id)
+                                )
+                                if profile:
+                                    st.session_state["current_profile"] = profile
+                                    st.success(message)
+                                    st.rerun()
+                                else:
+                                    st.error(profile_error or message)
+                            else:
+                                st.success(message + " Faça login para continuar.")
+                        except Exception:
+                            st.success(message + " Faça login para continuar.")
+                    else:
+                        st.error(message)
 
     with recovery_tab:
         st.subheader("Redefina sua senha")
-        recovery_email = st.session_state.get("pending_recovery_email")
-
-        if not recovery_email:
-            with st.form("recovery_request_form"):
-                email = st.text_input("Informe o e-mail da sua conta", key="recovery_email")
-                request_submitted = st.form_submit_button(
-                    "Enviar código de recuperação", use_container_width=True
-                )
-            if request_submitted:
-                ok, message = request_password_reset(client, email)
+        with st.form("recovery_request_form"):
+            email = st.text_input("Informe o e-mail da sua conta", key="recovery_email")
+            request_submitted = st.form_submit_button(
+                "Enviar link de recuperação", use_container_width=True
+            )
+        if request_submitted:
+            try:
+                redirect_to = build_auth_redirect_url("recovery")
+                ok, message = request_password_reset(client, email, redirect_to)
+            except (RuntimeError, ValueError) as error:
+                st.error(str(error))
+            else:
                 if ok:
-                    st.session_state["pending_recovery_email"] = email.strip().lower()
                     st.success(message)
-                    st.rerun()
+                    st.info(
+                        "Caso o e-mail esteja cadastrado, abra o link recebido. "
+                        "O ConectaDesk IA apresentará o formulário para criar uma nova senha."
+                    )
                 else:
                     st.error(message)
-        else:
-            st.info(f"Digite o código enviado para **{recovery_email}** e escolha uma nova senha.")
-            with st.form("recovery_complete_form"):
-                code = st.text_input("Código de recuperação", max_chars=8)
-                new_password = st.text_input("Nova senha", type="password")
-                confirm_password = st.text_input("Confirme a nova senha", type="password")
-                complete_submitted = st.form_submit_button(
-                    "Redefinir senha", use_container_width=True
-                )
-            if complete_submitted:
-                ok, message = complete_password_reset(
-                    client, recovery_email, code, new_password, confirm_password
-                )
-                if ok:
-                    st.session_state.pop("pending_recovery_email", None)
-                    st.success(message)
-                    st.rerun()
-                else:
-                    st.error(message)
-            if st.button("Voltar", key="cancel_recovery"):
-                st.session_state.pop("pending_recovery_email", None)
-                st.rerun()
 
 
 def show_authenticated_home(client) -> None:
@@ -205,6 +278,7 @@ def show_authenticated_home(client) -> None:
     }
 
     st.title("💬 ConectaDesk IA")
+    _show_flash_messages()
     st.success(f"Bem-vindo(a), {full_name}!")
     st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
     st.markdown(
@@ -247,7 +321,9 @@ def main() -> None:
         )
         st.stop()
 
-    # Confere a identidade com o Supabase em vez de confiar apenas em dados da tela.
+    process_auth_callback(client)
+
+    # Confere a identidade com o Supabase em vez de confiar apenas nos dados da tela.
     if st.session_state.get("current_profile"):
         profile = st.session_state["current_profile"]
         try:
@@ -258,7 +334,10 @@ def main() -> None:
         except Exception:
             st.session_state.pop("current_profile", None)
 
-    if st.session_state.get("current_profile"):
+    if st.session_state.get("password_reset_ready"):
+        _show_flash_messages()
+        show_password_reset_screen(client)
+    elif st.session_state.get("current_profile"):
         show_authenticated_home(client)
     else:
         show_auth_screen(client)

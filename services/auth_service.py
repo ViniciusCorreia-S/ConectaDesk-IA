@@ -6,6 +6,7 @@ from typing import Any
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 ALLOWED_ROLES = {"user", "attendant", "admin"}
+ALLOWED_EMAIL_TOKEN_TYPES = {"email", "recovery"}
 
 
 def validate_email(email: str) -> bool:
@@ -16,7 +17,9 @@ def validate_password(password: str) -> bool:
     return bool(password and len(password) >= 8)
 
 
-def validate_registration(full_name: str, email: str, password: str, confirm_password: str) -> str | None:
+def validate_registration(
+    full_name: str, email: str, password: str, confirm_password: str
+) -> str | None:
     if not full_name or len(full_name.strip()) < 3:
         return "Informe seu nome completo (mínimo de 3 caracteres)."
     if not validate_email(email):
@@ -34,25 +37,47 @@ def _error_message(error: Exception, action: str) -> str:
     if "invalid login credentials" in raw:
         return "E-mail ou senha incorretos. Confira os dados e tente novamente."
     if "email not confirmed" in raw:
-        return "Confirme seu e-mail usando o código enviado antes de entrar."
+        return "Confirme seu e-mail pelo link enviado antes de entrar."
     if "already registered" in raw or "user already registered" in raw:
         return "Este e-mail já possui cadastro. Tente entrar na sua conta."
     if "password should be" in raw or "weak password" in raw:
         return "A senha não atende aos requisitos definidos no Supabase."
+    if "otp_expired" in raw or "expired" in raw or "invalid token" in raw:
+        return "O link expirou ou já foi utilizado. Solicite um novo e-mail."
+    if "token_hash" in raw or "invalid grant" in raw:
+        return "Não foi possível validar o link. Solicite um novo e-mail e tente novamente."
+    if "email address not authorized" in raw:
+        return (
+            "O Supabase bloqueou o destinatário porque o projeto ainda não está com SMTP próprio. "
+            "Confira a configuração de envio de e-mails."
+        )
     return f"Não foi possível {action}. Verifique os dados e a configuração do Supabase."
 
 
-def sign_up(client: Any, full_name: str, email: str, password: str, confirm_password: str) -> tuple[bool, str, bool]:
+def sign_up(
+    client: Any,
+    full_name: str,
+    email: str,
+    password: str,
+    confirm_password: str,
+    redirect_to: str,
+) -> tuple[bool, str, bool]:
+    """Cria a conta e solicita confirmação por link de e-mail."""
     validation_error = validate_registration(full_name, email, password, confirm_password)
     if validation_error:
         return False, validation_error, False
+    if not redirect_to:
+        return False, "A URL de retorno da confirmação não está configurada.", False
 
     try:
         response = client.auth.sign_up(
             {
                 "email": email.strip().lower(),
                 "password": password,
-                "options": {"data": {"full_name": full_name.strip()}},
+                "options": {
+                    "data": {"full_name": full_name.strip()},
+                    "email_redirect_to": redirect_to,
+                },
             }
         )
         user = getattr(response, "user", None)
@@ -60,25 +85,39 @@ def sign_up(client: Any, full_name: str, email: str, password: str, confirm_pass
         if not user:
             return False, "O Supabase não retornou a confirmação do cadastro. Tente novamente.", False
         if session:
-            return True, "Cadastro concluído. Você já pode utilizar sua conta.", False
-        return True, "Cadastro iniciado. Informe o código enviado ao seu e-mail para confirmar a conta.", True
+            return True, "Cadastro concluído. Sua conta já pode ser utilizada.", False
+        return (
+            True,
+            "Cadastro iniciado. Abra o link enviado ao seu e-mail para confirmar sua conta.",
+            True,
+        )
     except Exception as error:
         return False, _error_message(error, "criar sua conta"), False
 
 
-def verify_signup_code(client: Any, email: str, code: str) -> tuple[bool, str, str | None]:
-    if not code or not code.strip():
-        return False, "Informe o código recebido por e-mail.", None
+def verify_email_token_hash(
+    client: Any, token_hash: str, token_type: str
+) -> tuple[bool, str, str | None]:
+    """Valida um token_hash enviado em link de confirmação ou recuperação.
+
+    O link precisa ter sido montado nos modelos de e-mail do Supabase com
+    {{ .TokenHash }} e o tipo correspondente (email ou recovery).
+    """
+    if not token_hash or not token_hash.strip():
+        return False, "O link não contém um token de validação válido.", None
+    if token_type not in ALLOWED_EMAIL_TOKEN_TYPES:
+        return False, "O tipo de validação do link não é permitido.", None
+
     try:
         response = client.auth.verify_otp(
-            {"email": email, "token": code.strip(), "type": "email"}
+            {"token_hash": token_hash.strip(), "type": token_type}
         )
         user = getattr(response, "user", None)
         if not user:
-            return False, "Não foi possível confirmar o cadastro. Solicite um novo código.", None
-        return True, "Cadastro confirmado.", str(user.id)
+            return False, "Não foi possível validar o link de e-mail.", None
+        return True, "Link validado com sucesso.", str(user.id)
     except Exception as error:
-        return False, _error_message(error, "confirmar seu cadastro"), None
+        return False, _error_message(error, "validar o link de e-mail"), None
 
 
 def sign_in(client: Any, email: str, password: str) -> tuple[bool, str, str | None]:
@@ -98,37 +137,40 @@ def sign_in(client: Any, email: str, password: str) -> tuple[bool, str, str | No
         return False, _error_message(error, "entrar na sua conta"), None
 
 
-def request_password_reset(client: Any, email: str) -> tuple[bool, str]:
+def request_password_reset(
+    client: Any, email: str, redirect_to: str
+) -> tuple[bool, str]:
     if not validate_email(email):
         return False, "Informe um endereço de e-mail válido."
+    if not redirect_to:
+        return False, "A URL de retorno da recuperação não está configurada."
     try:
-        client.auth.reset_password_for_email(email.strip().lower())
-        return True, "Se o endereço estiver cadastrado, você receberá um código de recuperação."
-    except Exception:
-        # Não revela se a conta existe; informa somente a falha operacional.
-        return False, "Não foi possível solicitar a recuperação agora. Tente novamente mais tarde."
+        client.auth.reset_password_for_email(
+            email.strip().lower(), {"redirect_to": redirect_to}
+        )
+        return True, "Se o endereço estiver cadastrado, você receberá um link de recuperação."
+    except Exception as error:
+        return False, _error_message(error, "solicitar a recuperação")
 
 
-def complete_password_reset(client: Any, email: str, code: str, new_password: str, confirm_password: str) -> tuple[bool, str]:
-    if not code or not code.strip():
-        return False, "Informe o código recebido por e-mail."
+def complete_password_reset(
+    client: Any, new_password: str, confirm_password: str
+) -> tuple[bool, str]:
     if not validate_password(new_password):
         return False, "A nova senha deve possuir pelo menos 8 caracteres."
     if new_password != confirm_password:
         return False, "As senhas informadas não são iguais."
-
     try:
-        client.auth.verify_otp(
-            {"email": email, "token": code.strip(), "type": "recovery"}
-        )
         client.auth.update_user({"password": new_password})
-        client.auth.sign_out()
+        client.auth.sign_out({"scope": "local"})
         return True, "Senha alterada com sucesso. Entre novamente usando sua nova senha."
     except Exception as error:
         return False, _error_message(error, "redefinir sua senha")
 
 
-def get_authenticated_profile(client: Any, user_id: str) -> tuple[dict[str, Any] | None, str | None]:
+def get_authenticated_profile(
+    client: Any, user_id: str
+) -> tuple[dict[str, Any] | None, str | None]:
     """Obtém o perfil pela sessão autenticada e aplica um papel seguro por padrão."""
     try:
         response = (
@@ -142,7 +184,7 @@ def get_authenticated_profile(client: Any, user_id: str) -> tuple[dict[str, Any]
         if not rows:
             return None, (
                 "Seu cadastro de autenticação existe, mas o perfil não foi localizado. "
-                "Confirme se o script database/schema.sql foi executado no Supabase."
+                "Confirme se o gatilho de criação de perfil está ativo no Supabase."
             )
         profile = dict(rows[0])
         if profile.get("role") not in ALLOWED_ROLES:
@@ -159,5 +201,5 @@ def sign_out(client: Any) -> None:
     try:
         client.auth.sign_out({"scope": "local"})
     except Exception:
-        # A sessão local será removida pela aplicação mesmo se a chamada falhar.
+        # A sessão da aplicação também será removida pelo Streamlit.
         pass

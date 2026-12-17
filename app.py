@@ -1,10 +1,14 @@
 """Ponto de entrada do ConectaDesk IA.
 
-Esta etapa implementa cadastro, confirmação por link, login e recuperação de
-senha com Supabase Auth. As áreas de atendimento serão adicionadas depois.
+Esta etapa inclui autenticação Supabase e atendimento por chat conectado à
+base de conhecimento e ao Gemini.
 """
 
+import os
+
 import streamlit as st
+
+from services.chat_service import process_question
 
 from repositories.supabase_client import (
     build_auth_redirect_url,
@@ -267,7 +271,16 @@ def show_auth_screen(client) -> None:
                     st.error(message)
 
 
-def show_authenticated_home(client) -> None:
+def _read_secret(name: str, default: str = "") -> str:
+    """Lê configuração do Streamlit Secrets ou, alternativamente, do ambiente."""
+    try:
+        value = st.secrets.get(name, "")
+    except Exception:
+        value = ""
+    return str(value or os.getenv(name, default)).strip()
+
+
+def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> None:
     profile = st.session_state.get("current_profile", {})
     full_name = profile.get("full_name") or "Usuário"
     role = profile.get("role", "user")
@@ -277,32 +290,101 @@ def show_authenticated_home(client) -> None:
         "admin": "Administrador",
     }
 
-    st.title("💬 ConectaDesk IA")
-    _show_flash_messages()
-    st.success(f"Bem-vindo(a), {full_name}!")
-    st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
+    # Evita que o histórico temporário de uma conta apareça para outra conta
+    # quando o mesmo navegador encerra a sessão e inicia um novo login.
+    profile_id = str(profile.get("id") or "")
+    if st.session_state.get("chat_owner_id") != profile_id:
+        st.session_state["chat_owner_id"] = profile_id
+        st.session_state["chat_messages"] = []
+    st.session_state.setdefault("chat_messages", [])
+
+    with st.sidebar:
+        st.title("💬 ConectaDesk IA")
+        st.write(f"**{full_name}**")
+        st.caption(role_names.get(role, "Usuário"))
+        st.divider()
+        if st.button("Nova conversa", use_container_width=True):
+            st.session_state["chat_messages"] = []
+            st.rerun()
+        if st.button("Sair da conta", use_container_width=True):
+            sign_out(client)
+            st.session_state.pop("current_profile", None)
+            st.session_state.pop("chat_messages", None)
+            st.session_state.pop("chat_owner_id", None)
+            st.rerun()
+        if not gemini_api_key:
+            st.warning(
+                "A chave GEMINI_API_KEY não está configurada. "
+                "O chat usará o texto original da base quando localizar um artigo."
+            )
+        st.caption("O histórico desta conversa fica somente nesta sessão do navegador.")
+
+    st.title("Atendimento inteligente")
     st.markdown(
-        "Sua autenticação está funcionando. As áreas de atendimento, acompanhamento "
-        "e administração serão implementadas nas próximas etapas."
+        "Faça uma pergunta sobre os procedimentos internos da ConectaTech. "
+        "O ConectaDesk IA consulta primeiro a base de conhecimento e só então "
+        "utiliza a IA para redigir uma resposta."
     )
+    st.caption("Assuntos disponíveis: Recursos Humanos, TI, Financeiro e Administrativo.")
 
-    st.divider()
-    st.subheader("Próximas funcionalidades")
-    if role == "user":
-        st.write("- Atendimento inteligente")
-        st.write("- Acompanhamento dos seus protocolos")
-        st.write("- Avaliação dos atendimentos")
-    elif role == "attendant":
-        st.write("- Fila de solicitações encaminhadas")
-        st.write("- Resumo das conversas e atualização de protocolos")
-    elif role == "admin":
-        st.write("- Gerenciamento de usuários e permissões")
-        st.write("- Base de conhecimento e indicadores")
+    if not st.session_state["chat_messages"]:
+        with st.container(border=True):
+            st.markdown("**Comece por uma dúvida como:**")
+            st.write("• Como faço para solicitar minhas férias?")
+            st.write("• Esqueci minha senha de acesso à empresa. Como recupero?")
+            st.write("• Como faço a prestação de contas de uma viagem?")
+            st.write("• Como reservo uma sala para uma reunião?")
 
-    if st.button("Sair da conta", type="secondary"):
-        sign_out(client)
-        st.session_state.pop("current_profile", None)
-        st.rerun()
+    question = st.chat_input("Digite sua pergunta para o ConectaDesk IA...")
+    if question:
+        st.session_state["chat_messages"].append(
+            {"role": "user", "content": question}
+        )
+        with st.spinner("Consultando a base de conhecimento e preparando a resposta..."):
+            result = process_question(
+                client,
+                question,
+                gemini_api_key,
+                model_id=gemini_model or "gemini-3.8-flash",
+            )
+        st.session_state["chat_messages"].append(
+            {
+                "role": "assistant",
+                "content": result.get("resposta", "Não foi possível processar sua pergunta."),
+                "status": result.get("status", "erro_api"),
+                "aviso": result.get("aviso", ""),
+                "fonte": result.get("fonte"),
+                "sugestoes": result.get("sugestoes", []),
+            }
+        )
+
+    for message in st.session_state["chat_messages"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message["role"] == "assistant":
+                status = message.get("status")
+                if status == "fallback_base":
+                    st.warning(message.get("aviso") or "Resposta apresentada diretamente da base de conhecimento.")
+                elif status == "encaminhar":
+                    st.info("Orientação não localizada — é necessário atendimento humano.")
+                elif status == "esclarecer":
+                    suggestions = message.get("sugestoes") or []
+                    if suggestions:
+                        st.caption("Procedimentos possivelmente relacionados: " + "; ".join(suggestions))
+                elif status in {"erro_base", "erro_api", "incompleto"}:
+                    st.error("O atendimento não pôde ser concluído automaticamente.")
+
+                source = message.get("fonte")
+                if source:
+                    source_parts = [
+                        f"Artigo {source.get('id', '')}",
+                        source.get("departamento", ""),
+                        source.get("assunto", ""),
+                    ]
+                    source_label = " · ".join(part for part in source_parts if part)
+                    st.caption(f"Fonte consultada: {source_label}")
+                    if source.get("fonte"):
+                        st.caption(f"Referência: {source['fonte']}")
 
 
 def main() -> None:
@@ -322,6 +404,8 @@ def main() -> None:
         st.stop()
 
     process_auth_callback(client)
+    gemini_api_key = _read_secret("GEMINI_API_KEY")
+    gemini_model = _read_secret("GEMINI_MODEL", "gemini-3.8-flash")
 
     # Confere a identidade com o Supabase em vez de confiar apenas nos dados da tela.
     if st.session_state.get("current_profile"):
@@ -338,7 +422,7 @@ def main() -> None:
         _show_flash_messages()
         show_password_reset_screen(client)
     elif st.session_state.get("current_profile"):
-        show_authenticated_home(client)
+        show_authenticated_home(client, gemini_api_key, gemini_model)
     else:
         show_auth_screen(client)
 

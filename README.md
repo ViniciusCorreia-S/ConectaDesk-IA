@@ -4,7 +4,7 @@ Aplicação web de atendimento inteligente da ConectaTech (organização fictíc
 
 ## Etapa atual
 
-Esta versão prepara a autenticação com Supabase Auth:
+Esta versão inclui autenticação com Supabase Auth e o primeiro fluxo de atendimento pelo chat:
 
 - Cadastro com nome, e-mail e senha.
 - Confirmação de cadastro por link usando `token_hash`.
@@ -12,9 +12,14 @@ Esta versão prepara a autenticação com Supabase Auth:
 - Solicitação de recuperação de senha por link.
 - Redefinição da senha após validação do link.
 - Perfil de acesso (`user`, `attendant` ou `admin`).
-- Proteção inicial da área autenticada.
+- Proteção da área autenticada.
+- Chat conectado à base de conhecimento no Supabase.
+- Recuperação TF-IDF dos artigos ativos, respeitando as políticas RLS.
+- Geração de respostas com Gemini e indicação da fonte consultada.
+- Resposta de contingência com o texto original do artigo quando a API Gemini falhar.
+- Encaminhamento informativo quando não existe artigo suficientemente relacionado.
 
-As áreas de atendimento, protocolos, fila de atendentes, administração e integração Gemini serão implementadas nas próximas etapas.
+Protocolos, fila de atendentes e administração serão implementados em etapas posteriores. Nesta etapa, o histórico do chat permanece apenas na sessão do navegador e não é salvo no banco.
 
 ## 1. Preparar o ambiente no Windows
 
@@ -51,7 +56,9 @@ Projetos Free criados a partir de 3 de junho de 2026 não podem editar modelos d
 1. Dentro de `.streamlit`, copie `secrets.toml.example` para `secrets.toml`.
 2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
 3. Mantenha `APP_BASE_URL = "http://localhost:8501"` nos testes locais.
-4. Nunca compartilhe `secrets.toml` nem o envie ao GitHub.
+4. Adicione `GEMINI_API_KEY` com sua chave criada no Google AI Studio.
+5. Mantenha `GEMINI_MODEL = "gemini-3.8-flash"`, salvo se decidir testar outro modelo disponível.
+6. Nunca compartilhe `secrets.toml` nem o envie ao GitHub.
 
 Use somente a chave publicável/anon. Não utilize `service_role` ou uma chave `sb_secret_` nesta aplicação.
 
@@ -113,3 +120,51 @@ ConectaDesk-IA/
 ├── tests/
 └── .streamlit/
 ```
+
+## 8. Base de conhecimento — integração com Supabase
+
+O módulo `services/knowledge_service.py` realiza a recuperação TF-IDF em memória.
+O módulo `repositories/knowledge_repository.py` consulta `public.knowledge_articles`
+com o cliente Supabase da sessão autenticada. A consulta usa a chave publicável e
+permanece sujeita às políticas RLS do usuário atual; não utiliza `service_role`.
+
+Para executar os testes unitários locais:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Para validar consultas e permissões no Supabase real:
+
+1. Confirme que `knowledge_schema.sql` foi executado e que existem os 12 artigos.
+2. Mantenha sua conta com papel `admin`.
+3. Crie e confirme uma segunda conta de teste e mantenha seu papel como `user`.
+4. Na raiz do projeto, execute:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_knowledge_permissions.py
+```
+
+O script lê somente `SUPABASE_URL` e `SUPABASE_ANON_KEY` de `.streamlit/secrets.toml`.
+Ele solicita as senhas pelo terminal usando entrada oculta e não as grava em disco.
+Antes dos testes de escrita, pede autorização para criar dois artigos temporários.
+Os artigos temporários são removidos ao final; caso a execução seja interrompida,
+confira no Supabase os registros cujos IDs começam por `TSTACT`, `TSTINA` ou `TSTDEN`.
+
+A validação verifica: leitura pelo administrador; leitura de artigos ativos pelo usuário;
+ocultação de artigos inativos ao usuário; bloqueio de inserção, edição e exclusão pelo
+usuário; edição e exclusão pelo administrador; e uma busca TF-IDF usando os artigos
+consultados no banco real.
+
+
+## 9. Chat — integração da Etapa 3.5
+
+O chat autenticado segue este fluxo: valida a pergunta, consulta os artigos ativos no Supabase com a sessão atual, aplica a recuperação TF-IDF e, quando encontra um artigo com correspondência segura, envia a pergunta e o artigo ao Gemini. A resposta apresenta a referência do artigo usado.
+
+A integração Gemini utiliza o SDK oficial `google-genai` e a Interactions API. O código padrão usa `gemini-3.8-flash`, `thinking_level="low"` e não define um limite rígido de tokens para reduzir o risco de interrupção por corte de geração.
+
+Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa de atendimento humano; nesta etapa, ainda não é criado um protocolo ou ticket. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
+
+Para configurar o Gemini, adicione `GEMINI_API_KEY` ao arquivo local `.streamlit/secrets.toml`. Não insira a chave em `app.py`, não a compartilhe no chat e não envie o arquivo real ao GitHub. O exemplo `secrets.toml.example` contém apenas um marcador fictício.
+
+Os testes automatizados simulam a resposta do Gemini e não consomem a cota da API. A validação real depende de uma chave válida e deve ser realizada pelo chat após o login.

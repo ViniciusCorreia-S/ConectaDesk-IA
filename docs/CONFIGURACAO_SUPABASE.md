@@ -111,7 +111,9 @@ A atribuição de `attendant` e `admin` é administrativa e não aparece no cada
 1. Dentro de `.streamlit`, copie `secrets.toml.example` para `secrets.toml`.
 2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` com os valores do seu projeto.
 3. Mantenha `APP_BASE_URL = "http://localhost:8501"` durante os testes locais.
-4. Nunca compartilhe esse arquivo nem o envie ao GitHub.
+4. Adicione `GEMINI_API_KEY` com a chave criada no Google AI Studio.
+5. Mantenha `GEMINI_MODEL = "gemini-3.8-flash"` para usar o modelo padrão do projeto.
+6. Nunca compartilhe esse arquivo nem o envie ao GitHub.
 
 Exemplo (com valores fictícios):
 
@@ -119,6 +121,8 @@ Exemplo (com valores fictícios):
 SUPABASE_URL = "https://seu-projeto.supabase.co"
 SUPABASE_ANON_KEY = "sua-chave-publicavel"
 APP_BASE_URL = "http://localhost:8501"
+GEMINI_API_KEY = "sua-chave-gemini"
+GEMINI_MODEL = "gemini-3.8-flash"
 ```
 
 ## 8. Primeiro administrador
@@ -144,3 +148,12 @@ Nunca permita que o formulário público determine o papel do usuário.
 - A autenticação deve ser testada no mesmo endereço configurado em `APP_BASE_URL` e permitido no Supabase.
 - O serviço padrão de e-mail Supabase tem limite baixo e aceita somente destinatários autorizados; SMTP próprio é necessário para envio aos demais endereços.
 - O fluxo real de envio/recebimento precisa ser validado no projeto Supabase do usuário; os testes automatizados locais usam respostas simuladas.
+
+
+## 10. Chat e integração Gemini
+
+A interface autenticada consulta `public.knowledge_articles` com a sessão Supabase do usuário. As políticas RLS continuam ativas; o app não utiliza `service_role` nem ignora as permissões. Apenas artigos ativos são consultados.
+
+Quando um artigo é encontrado com correspondência segura, a aplicação envia o texto do artigo e a pergunta ao modelo configurado. A resposta do Gemini deve se limitar à orientação aprovada e a interface identifica o artigo e a fonte. A pontuação TF-IDF é um indicador de similaridade textual, não uma probabilidade de acerto.
+
+Se não houver correspondência, a aplicação não chama o Gemini e não inventa uma orientação. Se a chamada ao Gemini falhar, é exibido o texto original do artigo como contingência, com aviso explícito. A criação de tickets e o armazenamento permanente do histórico não fazem parte desta etapa.

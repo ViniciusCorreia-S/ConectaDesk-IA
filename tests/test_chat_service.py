@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from services.chat_service import process_question
+from services.gemini_service import DEFAULT_MODEL_ID
 
 
 SAMPLE_ARTICLE = {
@@ -28,6 +29,7 @@ class ChatServiceTests(unittest.TestCase):
         self.assertEqual(result["resposta"], "Resposta elaborada.")
         self.assertEqual(result["fonte"]["id"], "TI001")
         generate_mock.assert_called_once()
+        self.assertEqual(generate_mock.call_args.kwargs["model_id"], DEFAULT_MODEL_ID)
 
     @patch("services.chat_service.generate_answer")
     @patch("services.chat_service.search_knowledge_base")

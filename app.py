@@ -26,9 +26,12 @@ from services.auth_service import (
 )
 
 
+BRAND_ICON_URL = "https://cdn-icons-png.flaticon.com/256/2103/2103658.png"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
 st.set_page_config(
     page_title="ConectaDesk IA",
-    page_icon="💬",
+    page_icon=BRAND_ICON_URL,
     layout="centered",
     initial_sidebar_state="collapsed",
 )
@@ -44,13 +47,26 @@ st.markdown(
 )
 
 
+def show_brand_title(*, compact: bool = False) -> None:
+    """Exibe o ícone escolhido ao lado do nome do ConectaDesk IA."""
+    icon_size = 30 if compact else 50
+    icon_col, title_col = st.columns([1, 6] if compact else [1, 12], vertical_alignment="center")
+    with icon_col:
+        st.image(BRAND_ICON_URL, width=icon_size, alt="Ícone do ConectaDesk IA")
+    with title_col:
+        if compact:
+            st.markdown("### ConectaDesk IA")
+        else:
+            st.title("ConectaDesk IA")
+
+
 def _query_value(name: str) -> str:
     value = st.query_params.get(name, "")
     return str(value or "").strip()
 
 
 def show_setup_message(missing: list[str]) -> None:
-    st.title("💬 ConectaDesk IA")
+    show_brand_title()
     st.subheader("Configure a conexão com o Supabase")
     st.info(
         "A estrutura do projeto foi criada. Para habilitar cadastro, login e recuperação "
@@ -131,7 +147,7 @@ def _show_flash_messages() -> None:
 
 
 def show_password_reset_screen(client) -> None:
-    st.title("💬 ConectaDesk IA")
+    show_brand_title()
     st.subheader("Criar nova senha")
     st.info("Seu link de recuperação foi validado. Informe uma nova senha para sua conta.")
 
@@ -157,7 +173,7 @@ def show_password_reset_screen(client) -> None:
 
 
 def show_auth_screen(client) -> None:
-    st.title("💬 ConectaDesk IA")
+    show_brand_title()
     st.caption("Atendimento inteligente, humano e acessível.")
     st.write("Entre na sua conta ou crie seu cadastro para continuar.")
     _show_flash_messages()
@@ -299,7 +315,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
     st.session_state.setdefault("chat_messages", [])
 
     with st.sidebar:
-        st.title("💬 ConectaDesk IA")
+        show_brand_title(compact=True)
         st.write(f"**{full_name}**")
         st.caption(role_names.get(role, "Usuário"))
         st.divider()
@@ -345,7 +361,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 client,
                 question,
                 gemini_api_key,
-                model_id=gemini_model or "gemini-3.8-flash",
+                model_id=gemini_model or DEFAULT_GEMINI_MODEL,
             )
         st.session_state["chat_messages"].append(
             {
@@ -396,7 +412,7 @@ def main() -> None:
     try:
         client = get_supabase_client()
     except Exception:
-        st.title("💬 ConectaDesk IA")
+        show_brand_title()
         st.error(
             "Não foi possível iniciar a conexão com o Supabase. Confira as configurações "
             "e tente novamente."
@@ -405,7 +421,7 @@ def main() -> None:
 
     process_auth_callback(client)
     gemini_api_key = _read_secret("GEMINI_API_KEY")
-    gemini_model = _read_secret("GEMINI_MODEL", "gemini-3.8-flash")
+    gemini_model = _read_secret("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
 
     # Confere a identidade com o Supabase em vez de confiar apenas nos dados da tela.
     if st.session_state.get("current_profile"):

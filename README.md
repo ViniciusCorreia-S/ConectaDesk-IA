@@ -57,7 +57,7 @@ Projetos Free criados a partir de 3 de junho de 2026 não podem editar modelos d
 2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
 3. Mantenha `APP_BASE_URL = "http://localhost:8501"` nos testes locais.
 4. Adicione `GEMINI_API_KEY` com sua chave criada no Google AI Studio.
-5. Mantenha `GEMINI_MODEL = "gemini-3.8-flash"`, salvo se decidir testar outro modelo disponível.
+5. Mantenha `GEMINI_MODEL = "gemini-3.5-flash-lite"`, salvo se decidir testar outro modelo disponível.
 6. Nunca compartilhe `secrets.toml` nem o envie ao GitHub.
 
 Use somente a chave publicável/anon. Não utilize `service_role` ou uma chave `sb_secret_` nesta aplicação.
@@ -161,7 +161,7 @@ consultados no banco real.
 
 O chat autenticado segue este fluxo: valida a pergunta, consulta os artigos ativos no Supabase com a sessão atual, aplica a recuperação TF-IDF e, quando encontra um artigo com correspondência segura, envia a pergunta e o artigo ao Gemini. A resposta apresenta a referência do artigo usado.
 
-A integração Gemini utiliza o SDK oficial `google-genai` e a Interactions API. O código padrão usa `gemini-3.8-flash`, `thinking_level="low"` e não define um limite rígido de tokens para reduzir o risco de interrupção por corte de geração.
+A integração Gemini utiliza o SDK oficial `google-genai` e a Interactions API. O código padrão usa `gemini-3.5-flash-lite` com `thinking_level="minimal"`, configuração indicada para tarefas simples e sensíveis à latência. O tempo real de resposta ainda depende da rede, da disponibilidade e das cotas da API; portanto, a troca busca reduzir a demora, mas não garante um tempo fixo. O código não define um limite rígido de tokens para reduzir o risco de interrupção por corte de geração.
 
 Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa de atendimento humano; nesta etapa, ainda não é criado um protocolo ou ticket. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
 

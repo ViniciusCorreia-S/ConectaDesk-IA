@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 
-DEFAULT_MODEL_ID = "gemini-3.8-flash"
+DEFAULT_MODEL_ID = "gemini-3.5-flash-lite"
 
 SYSTEM_INSTRUCTION = """
 Você é o assistente virtual de atendimento interno da empresa fictícia ConectaTech.
@@ -93,7 +93,7 @@ Preserve condições, etapas e prazos exatamente como documentados."""
             system_instruction=SYSTEM_INSTRUCTION,
             input=prompt,
             store=False,
-            generation_config={"thinking_level": "low"},
+            generation_config={"thinking_level": "minimal"},
         )
 
         status = _status_name(getattr(interaction, "status", ""))

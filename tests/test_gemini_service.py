@@ -48,11 +48,12 @@ class GeminiServiceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "respondido")
         self.assertEqual(result["resposta"], "Resposta de teste.")
+        self.assertEqual(DEFAULT_MODEL_ID, "gemini-3.5-flash-lite")
         self.assertEqual(client.interactions.kwargs["model"], DEFAULT_MODEL_ID)
         self.assertEqual(client.interactions.kwargs["store"], False)
         self.assertEqual(
             client.interactions.kwargs["generation_config"],
-            {"thinking_level": "low"},
+            {"thinking_level": "minimal"},
         )
         self.assertIn("Esqueci minha senha", client.interactions.kwargs["input"])
         self.assertIn("Como recupero minha senha?", client.interactions.kwargs["input"])

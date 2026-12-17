@@ -8,7 +8,7 @@ from repositories.knowledge_repository import (
     KnowledgeRepositoryError,
     search_knowledge_base,
 )
-from services.gemini_service import generate_answer
+from services.gemini_service import DEFAULT_MODEL_ID, generate_answer
 
 
 def process_question(
@@ -16,7 +16,7 @@ def process_question(
     question: str,
     gemini_api_key: str,
     *,
-    model_id: str = "gemini-3.8-flash",
+    model_id: str = DEFAULT_MODEL_ID,
     llm_client_factory: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     """Processa uma pergunta e devolve status, resposta e fonte rastreável."""

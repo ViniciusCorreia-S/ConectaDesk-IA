@@ -112,7 +112,7 @@ A atribuição de `attendant` e `admin` é administrativa e não aparece no cada
 2. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` com os valores do seu projeto.
 3. Mantenha `APP_BASE_URL = "http://localhost:8501"` durante os testes locais.
 4. Adicione `GEMINI_API_KEY` com a chave criada no Google AI Studio.
-5. Mantenha `GEMINI_MODEL = "gemini-3.8-flash"` para usar o modelo padrão do projeto.
+5. Mantenha `GEMINI_MODEL = "gemini-3.5-flash-lite"` para usar o modelo padrão do projeto.
 6. Nunca compartilhe esse arquivo nem o envie ao GitHub.
 
 Exemplo (com valores fictícios):
@@ -122,7 +122,7 @@ SUPABASE_URL = "https://seu-projeto.supabase.co"
 SUPABASE_ANON_KEY = "sua-chave-publicavel"
 APP_BASE_URL = "http://localhost:8501"
 GEMINI_API_KEY = "sua-chave-gemini"
-GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 ```
 
 ## 8. Primeiro administrador

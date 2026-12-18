@@ -1,6 +1,8 @@
 import unittest
 
-from services.gemini_service import DEFAULT_MODEL_ID, SYSTEM_INSTRUCTION, generate_answer
+from services.gemini_service import (
+    DEFAULT_MODEL_ID, SYSTEM_INSTRUCTION, generate_answer, generate_handoff_summary,
+)
 
 
 SAMPLE_ARTICLE = {
@@ -109,6 +111,43 @@ class GeminiServiceTests(unittest.TestCase):
             "fake-key",
         )
         self.assertEqual(result["status"], "erro_api")
+
+    def test_handoff_summary_returns_completed_summary_without_storing(self):
+        client = FakeGeminiClient(FakeInteraction(output_text="Funcionário sem acesso ao sistema; já tentou redefinir a senha."))
+        result = generate_handoff_summary(
+            "Não consigo acessar o sistema.",
+            [{"sender_role": "user", "message": "Já tentei redefinir a senha."}],
+            "fake-key",
+            client_factory=lambda api_key: client,
+        )
+        self.assertEqual(result["status"], "resumido")
+        self.assertIn("sem acesso", result["resumo"])
+        self.assertEqual(client.interactions.kwargs["model"], DEFAULT_MODEL_ID)
+        self.assertEqual(client.interactions.kwargs["store"], False)
+        self.assertEqual(client.interactions.kwargs["generation_config"], {"thinking_level": "minimal"})
+        self.assertIn("Já tentei redefinir", client.interactions.kwargs["input"])
+
+    def test_handoff_summary_rejects_incomplete_generation(self):
+        client = FakeGeminiClient(FakeInteraction(status="incomplete", output_text="Resumo parcial"))
+        result = generate_handoff_summary(
+            "Não consigo acessar o sistema.", [], "fake-key",
+            client_factory=lambda api_key: client,
+        )
+        self.assertEqual(result["status"], "incompleto")
+        self.assertEqual(result["resumo"], "")
+
+    def test_handoff_summary_without_api_key_is_unavailable(self):
+        result = generate_handoff_summary("Não consigo acessar o sistema.", [], "")
+        self.assertEqual(result["status"], "indisponivel")
+
+    def test_handoff_summary_api_error_is_safe(self):
+        client = FakeGeminiClient(error=RuntimeError("private API detail"))
+        result = generate_handoff_summary(
+            "Não consigo acessar o sistema.", [], "fake-key",
+            client_factory=lambda api_key: client,
+        )
+        self.assertEqual(result["status"], "erro_api")
+        self.assertEqual(result["resumo"], "")
 
 
 if __name__ == "__main__":

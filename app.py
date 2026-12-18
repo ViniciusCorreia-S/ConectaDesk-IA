@@ -40,6 +40,10 @@ from services.auth_service import (
 BRAND_ICON_URL = "https://cdn-icons-png.flaticon.com/256/2103/2103658.png"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
+CHAT_VIEW = "Chat"
+HISTORY_VIEW = "Histórico"
+SUPPORT_VIEW = "Central de Suporte"
+
 st.set_page_config(
     page_title="ConectaDesk IA",
     page_icon=BRAND_ICON_URL,
@@ -185,7 +189,7 @@ def show_password_reset_screen(client) -> None:
 
 def show_auth_screen(client) -> None:
     show_brand_title()
-    st.caption("Atendimento inteligente, humano e acessível.")
+    st.caption("Orientações rápidas e apoio da Equipe de Suporte quando necessário.")
     st.write("Entre na sua conta ou crie seu cadastro para continuar.")
     _show_flash_messages()
 
@@ -322,16 +326,16 @@ def _format_request_datetime(value: str) -> str:
 def _status_label(status: str) -> str:
     labels = {
         "respondido": "Respondido pela IA",
-        "fallback_base": "Orientação original da base",
-        "encaminhar": "Aguardando atendimento humano",
-        "esclarecer": "Aguardando esclarecimento",
-        "erro_base": "Falha na consulta à base",
-        "erro_api": "Falha na integração com IA",
-        "incompleto": "Geração incompleta",
-        "entrada_invalida": "Entrada inválida",
-        "em_atendimento": "Em atendimento humano",
+        "fallback_base": "Resposta baseada no artigo cadastrado",
+        "encaminhar": "Aguardando a Equipe de Suporte",
+        "esclarecer": "Aguardando mais informações",
+        "erro_base": "Não foi possível consultar as orientações",
+        "erro_api": "IA indisponível no momento",
+        "incompleto": "Resposta não concluída",
+        "entrada_invalida": "Revise sua pergunta",
+        "em_atendimento": "Em atendimento pela Equipe de Suporte",
         "aguardando_usuario": "Aguardando sua resposta",
-        "encerrado": "Atendimento encerrado",
+        "encerrado": "Concluído",
     }
     return labels.get(status, status or "Status não informado")
 
@@ -349,7 +353,7 @@ def _show_request_messages(client, request_id: str) -> None:
 
     role_labels = {
         "user": "Funcionário",
-        "attendant": "Atendente",
+        "attendant": "Equipe de Suporte",
         "admin": "Administração",
     }
     for item in messages:
@@ -363,97 +367,97 @@ def _show_request_messages(client, request_id: str) -> None:
 
 
 def show_service_history(client, user_id: str) -> None:
-    st.subheader("Meus atendimentos")
-    st.caption("Consulte seus protocolos e continue a conversa quando o suporte solicitar informações.")
+    st.subheader("Histórico")
+    st.caption("Consulte suas solicitações, acompanhe as respostas e continue a conversa quando necessário.")
 
     try:
         requests = list_user_service_requests(client, user_id, limit=50)
     except ServiceRequestRepositoryError:
         st.error(
             "Não foi possível carregar seu histórico. Verifique se a estrutura de "
-            "atendimentos foi atualizada no Supabase e tente novamente."
+            "solicitações foi atualizada no Supabase e tente novamente."
         )
         return
 
     if not requests:
-        st.info("Você ainda não possui atendimentos registrados.")
+        st.info("Você ainda não tem solicitações no histórico.")
         return
 
-    st.caption(f"Exibindo {len(requests)} atendimento(s), do mais recente ao mais antigo.")
+    st.caption(f"Exibindo {len(requests)} solicitação(ões), da mais recente à mais antiga.")
     for item in requests:
-        protocol = str(item.get("protocolo") or "Protocolo indisponível")
+        protocol = str(item.get("protocolo") or "Código do atendimento indisponível")
         created_at = _format_request_datetime(item.get("created_at", ""))
         status = str(item.get("status") or "")
-        with st.expander(f"{protocol} · {_status_label(status)} · {created_at}"):
+        with st.expander(f"Código {protocol} · {_status_label(status)} · {created_at}"):
             st.markdown("**Sua pergunta**")
             st.write(item.get("pergunta") or "Pergunta não registrada.")
-            st.markdown("**Resposta inicial do ConectaDesk IA**")
+            st.markdown("**Resposta inicial**")
             st.markdown(item.get("resposta") or "Nenhuma resposta foi registrada.")
             if item.get("departamento"):
-                st.caption(f"Departamento: {item['departamento']}")
+                st.caption(f"Área: {item['departamento']}")
             if item.get("artigo_id"):
                 source_label = f"Artigo {item['artigo_id']}"
                 if item.get("fonte"):
                     source_label += f" · {item['fonte']}"
-                st.caption(f"Fonte consultada: {source_label}")
+                st.caption(f"Orientação baseada em: {source_label}")
 
             st.divider()
-            st.markdown("**Conversa com o atendimento humano**")
+            st.markdown("**Conversa com a Equipe de Suporte**")
             _show_request_messages(client, str(item.get("id") or ""))
 
             if status in {"encaminhar", "em_atendimento", "aguardando_usuario"}:
                 with st.form(f"user_reply_form_{item['id']}"):
                     additional_info = st.text_area(
-                        "Complementar minha solicitação",
-                        placeholder="Acrescente detalhes que possam ajudar o atendente...",
+                        "Adicionar informação à solicitação",
+                        placeholder="Acrescente detalhes que possam ajudar a Equipe de Suporte...",
                         max_chars=4000,
                         key=f"user_reply_text_{item['id']}",
                     )
-                    submitted = st.form_submit_button("Enviar complemento", use_container_width=True)
+                    submitted = st.form_submit_button("Enviar informação", use_container_width=True)
                 if submitted:
                     try:
                         post_service_request_message(client, str(item["id"]), additional_info)
-                        st.success("Complemento enviado ao atendimento.")
+                        st.success("Informação enviada à Equipe de Suporte.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
 
 
 def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model: str) -> None:
-    st.subheader("Fila de atendimento humano")
+    st.subheader("Solicitações Recebidas")
     st.caption(
-        "Solicitações que precisam de acompanhamento. Ao assumir um protocolo, "
+        "Solicitações que precisam de acompanhamento. Ao atender uma solicitação, "
         "a IA prepara um resumo do contexto para evitar que o funcionário repita a história."
     )
-    if st.button("Atualizar fila", key="refresh_support_queue"):
+    if st.button("Atualizar solicitações", key="refresh_support_queue"):
         st.rerun()
     try:
         requests = list_support_requests(client, limit=100)
     except ServiceRequestRepositoryError:
-        st.error("Não foi possível carregar a fila. Verifique seu perfil de atendente/admin e as permissões no Supabase.")
+        st.error("Não foi possível carregar as solicitações. Verifique seu acesso à Equipe de Suporte e as permissões no Supabase.")
         return
 
     if not requests:
-        st.success("A fila está vazia. Não há solicitações abertas no momento.")
+        st.success("Não há solicitações abertas no momento.")
         return
 
-    st.caption(f"{len(requests)} solicitação(ões) aberta(s).")
+    st.caption(f"{len(requests)} solicitação(ões) aguardando acompanhamento.")
     current_user_id = str(profile.get("id") or "")
     role = str(profile.get("role") or "user")
 
     for item in requests:
         request_id = str(item.get("id") or "")
-        protocol = str(item.get("protocolo") or "Protocolo indisponível")
+        protocol = str(item.get("protocolo") or "Código do atendimento indisponível")
         status = str(item.get("status") or "")
         created_at = _format_request_datetime(item.get("created_at", ""))
         requester = str(item.get("solicitante_nome") or "Funcionário")
-        title = f"{protocol} · {_status_label(status)} · {requester}"
+        title = f"Código {protocol} · {_status_label(status)} · {requester}"
 
         with st.expander(title):
             st.caption(f"Aberto em {created_at}")
             if item.get("departamento"):
-                st.caption(f"Departamento: {item['departamento']}")
-            st.markdown("**Solicitação original**")
+                st.caption(f"Área: {item['departamento']}")
+            st.markdown("**Dúvida enviada pelo funcionário**")
             st.write(item.get("pergunta") or "Pergunta não registrada.")
 
             assigned_to = str(item.get("assigned_to") or "")
@@ -461,10 +465,10 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
             can_manage = role == "admin" or is_assigned_to_me
 
             if item.get("resumo_atendimento"):
-                st.info("**Resumo preparado pela IA**\n\n" + str(item["resumo_atendimento"]))
+                st.info("**Resumo da conversa — preparado com IA**\n\n" + str(item["resumo_atendimento"]))
 
             if status == "encaminhar" and not assigned_to:
-                if st.button("Assumir atendimento", key=f"claim_{request_id}", use_container_width=True):
+                if st.button("Atender solicitação", key=f"claim_{request_id}", use_container_width=True):
                     try:
                         claimed = claim_service_request(client, request_id)
                         summary = summarize_assigned_request(
@@ -473,7 +477,7 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                             gemini_api_key,
                             model_id=gemini_model or DEFAULT_GEMINI_MODEL,
                         )
-                        st.success("Atendimento assumido com sucesso.")
+                        st.success("Solicitação atribuída a você.")
                         if summary.get("status") == "resumido" and not summary.get("salvo"):
                             st.info("Resumo gerado para esta sessão, mas não foi possível salvá-lo no banco.")
                         elif summary.get("status") != "resumido":
@@ -483,13 +487,13 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                         st.error(str(error))
 
             elif can_manage:
-                st.success("Você pode gerenciar este atendimento.")
-                st.markdown("**Histórico da conversa**")
+                st.success("Esta solicitação está sob sua responsabilidade.")
+                st.markdown("**Conversa**")
                 _show_request_messages(client, request_id)
 
                 with st.form(f"attendant_reply_form_{request_id}"):
                     reply = st.text_area(
-                        "Resposta ao funcionário",
+                        "Mensagem para o funcionário",
                         placeholder="Escreva a orientação ou solicite informações adicionais...",
                         max_chars=4000,
                         key=f"attendant_reply_text_{request_id}",
@@ -498,28 +502,28 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                 if submitted:
                     try:
                         post_service_request_message(client, request_id, reply)
-                        st.success("Resposta enviada ao funcionário.")
+                        st.success("Mensagem enviada ao funcionário.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
 
-                if st.button("Concluir atendimento", key=f"close_{request_id}", type="secondary", use_container_width=True):
+                if st.button("Concluir solicitação", key=f"close_{request_id}", type="secondary", use_container_width=True):
                     try:
                         close_service_request(client, request_id)
-                        st.success("Atendimento encerrado.")
+                        st.success("Solicitação concluída.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
             elif assigned_to:
-                st.info("Este protocolo já foi assumido por outro atendente. Você pode acompanhar a situação, mas somente o responsável pode responder.")
+                st.info("Esta solicitação já está sob responsabilidade de outra pessoa da Equipe de Suporte. Você pode acompanhar a conversa, mas somente a pessoa responsável ou a administração pode responder.")
 
 def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> None:
     profile = st.session_state.get("current_profile", {})
-    full_name = profile.get("full_name") or "Usuário"
+    full_name = profile.get("full_name") or "Funcionário"
     role = profile.get("role", "user")
     role_names = {
-        "user": "Usuário",
-        "attendant": "Atendente",
+        "user": "Funcionário",
+        "attendant": "Equipe de Suporte",
         "admin": "Administrador",
     }
 
@@ -532,11 +536,11 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
     with st.sidebar:
         show_brand_title(compact=True)
         st.write(f"**{full_name}**")
-        st.caption(role_names.get(role, "Usuário"))
+        st.caption(role_names.get(role, "Funcionário"))
         st.divider()
         if st.button("Nova conversa", use_container_width=True):
             st.session_state["chat_messages"] = []
-            st.session_state["home_view"] = "Atendimento"
+            st.session_state["home_view"] = CHAT_VIEW
             st.rerun()
         if st.button("Sair da conta", use_container_width=True):
             sign_out(client)
@@ -554,9 +558,9 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
     show_brand_title(compact=True)
     st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
     available_views = (
-        ["Atendimento", "Meus atendimentos"]
+        [CHAT_VIEW, HISTORY_VIEW]
         if role == "user"
-        else ["Atendimento", "Fila de atendimento"]
+        else [CHAT_VIEW, SUPPORT_VIEW]
     )
     if st.session_state.get("home_view") not in available_views:
         st.session_state["home_view"] = available_views[0]
@@ -568,18 +572,18 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         label_visibility="collapsed",
     )
 
-    if selected_view == "Meus atendimentos":
+    if selected_view == HISTORY_VIEW:
         show_service_history(client, profile_id)
         return
-    if selected_view == "Fila de atendimento":
+    if selected_view == SUPPORT_VIEW:
         show_support_queue(client, profile, gemini_api_key, gemini_model)
         return
 
-    st.subheader("Atendimento inteligente")
+    st.subheader("Chat")
     st.markdown(
         "Faça uma pergunta sobre os procedimentos internos da ConectaTech. "
-        "O ConectaDesk IA consulta primeiro a base de conhecimento e só então "
-        "utiliza a IA para redigir uma resposta."
+        "O ConectaDesk IA consulta primeiro os artigos e orientações aprovados e só então "
+        "utiliza a IA para preparar uma resposta."
     )
     st.caption("Assuntos disponíveis: Recursos Humanos, TI, Financeiro e Administrativo.")
 
@@ -596,7 +600,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         st.session_state["chat_messages"].append(
             {"role": "user", "content": question}
         )
-        with st.spinner("Consultando a base de conhecimento e preparando a resposta..."):
+        with st.spinner("Consultando as orientações e preparando sua resposta..."):
             result = process_question(
                 client,
                 question,
@@ -619,7 +623,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         except ServiceRequestRepositoryError:
             result["registro_salvo"] = False
             result["registro_aviso"] = (
-                "A resposta foi preparada, mas não foi possível salvar o protocolo. "
+                "A resposta foi preparada, mas não foi possível salvar sua solicitação. "
                 "Tente atualizar a página ou procure o suporte."
             )
 
@@ -643,21 +647,21 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
             if message["role"] == "assistant":
                 status = message.get("status")
                 if status == "fallback_base":
-                    st.warning(message.get("aviso") or "Resposta apresentada diretamente da base de conhecimento.")
+                    st.warning(message.get("aviso") or "Orientação apresentada diretamente a partir do artigo cadastrado.")
                 elif status == "encaminhar":
-                    st.info("Orientação não localizada — sua solicitação foi registrada para acompanhamento humano.")
+                    st.info("Não encontramos uma orientação adequada. Sua solicitação foi registrada para a Equipe de Suporte.")
                 elif status == "esclarecer":
                     suggestions = message.get("sugestoes") or []
                     if suggestions:
                         st.caption("Procedimentos possivelmente relacionados: " + "; ".join(suggestions))
                 elif status in {"erro_base", "erro_api", "incompleto"}:
-                    st.error("O atendimento não pôde ser concluído automaticamente.")
+                    st.error("Não foi possível concluir a resposta automaticamente.")
 
                 protocol = message.get("protocolo")
                 if protocol:
-                    st.caption(f"Protocolo: {protocol}")
+                    st.caption(f"Código do atendimento: {protocol}")
                 elif message.get("registro_salvo") is False:
-                    st.error(message.get("registro_aviso") or "Não foi possível salvar este atendimento.")
+                    st.error(message.get("registro_aviso") or "Não foi possível salvar sua solicitação.")
 
                 source = message.get("fonte")
                 if source:
@@ -667,7 +671,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                         source.get("assunto", ""),
                     ]
                     source_label = " · ".join(part for part in source_parts if part)
-                    st.caption(f"Fonte consultada: {source_label}")
+                    st.caption(f"Orientação baseada em: {source_label}")
                     if source.get("fonte"):
                         st.caption(f"Referência: {source['fonte']}")
 

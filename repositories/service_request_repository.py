@@ -53,13 +53,13 @@ def create_service_request(
     if not str(user_id or "").strip():
         raise ServiceRequestRepositoryError("Não foi possível identificar o usuário autenticado.")
     if not isinstance(question, str) or not question.strip():
-        raise ServiceRequestRepositoryError("A pergunta do atendimento está vazia.")
+        raise ServiceRequestRepositoryError("A pergunta está vazia.")
     if not isinstance(result, dict):
-        raise ServiceRequestRepositoryError("O resultado do atendimento é inválido.")
+        raise ServiceRequestRepositoryError("Não foi possível processar esta solicitação.")
 
     status = str(result.get("status") or "erro_api").strip()
     if status not in ALLOWED_STATUSES:
-        raise ServiceRequestRepositoryError("O status do atendimento não é reconhecido.")
+        raise ServiceRequestRepositoryError("A situação desta solicitação não foi reconhecida.")
 
     source = result.get("fonte") if isinstance(result.get("fonte"), dict) else {}
     payload = {
@@ -83,7 +83,7 @@ def create_service_request(
         return saved
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível salvar o atendimento. Verifique a conexão e as permissões no Supabase."
+            "Não foi possível salvar sua solicitação. Verifique a conexão e tente novamente."
         ) from error
 
 
@@ -114,7 +114,7 @@ def list_user_service_requests(
         return [dict(row) for row in rows if isinstance(row, dict)]
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível consultar seus atendimentos. Verifique a conexão e as permissões no Supabase."
+            "Não foi possível carregar seu histórico. Verifique a conexão e tente novamente."
         ) from error
 
 
@@ -127,7 +127,7 @@ def list_support_requests(
     if client is None:
         raise ServiceRequestRepositoryError("A conexão com o banco não está disponível.")
     if not isinstance(limit, int) or not 1 <= limit <= 200:
-        raise ServiceRequestRepositoryError("O limite da fila deve estar entre 1 e 200.")
+        raise ServiceRequestRepositoryError("O limite de solicitações deve estar entre 1 e 200.")
     try:
         response = (
             client.table("service_requests")
@@ -141,14 +141,14 @@ def list_support_requests(
         return [dict(row) for row in rows if isinstance(row, dict)]
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível carregar a fila. Verifique seu perfil e as permissões no Supabase."
+            "Não foi possível carregar as solicitações. Verifique seu acesso e tente novamente."
         ) from error
 
 
 def list_service_request_messages(client: Any, request_id: str) -> list[dict[str, Any]]:
     """Lista mensagens de um protocolo; a RLS valida se o usuário pode vê-las."""
     if client is None or not str(request_id or "").strip():
-        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
     try:
         response = (
             client.table("service_request_messages")
@@ -162,14 +162,14 @@ def list_service_request_messages(client: Any, request_id: str) -> list[dict[str
         return [dict(row) for row in rows if isinstance(row, dict)]
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível carregar as mensagens deste atendimento."
+            "Não foi possível carregar as mensagens desta solicitação."
         ) from error
 
 
 def claim_service_request(client: Any, request_id: str) -> dict[str, Any]:
     """Assume atomicamente um atendimento ainda não atribuído."""
     if client is None or not str(request_id or "").strip():
-        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
     try:
         response = client.rpc(
             "claim_service_request", {"p_request_id": str(request_id).strip()}
@@ -177,7 +177,7 @@ def claim_service_request(client: Any, request_id: str) -> dict[str, Any]:
         return _rpc_row(response)
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível assumir o atendimento. Ele pode já ter sido assumido por outra pessoa."
+            "Não foi possível assumir esta solicitação. Ela pode já estar sob responsabilidade de outra pessoa."
         ) from error
 
 
@@ -188,7 +188,7 @@ def post_service_request_message(
 ) -> dict[str, Any]:
     """Registra uma mensagem do funcionário ou atendente por função validada no banco."""
     if client is None or not str(request_id or "").strip():
-        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
     if not isinstance(message, str) or not message.strip():
         raise ServiceRequestRepositoryError("Digite uma mensagem antes de enviar.")
     if len(message.strip()) > 4000:
@@ -201,7 +201,7 @@ def post_service_request_message(
         return _rpc_row(response)
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível enviar a mensagem. Verifique se o atendimento continua aberto."
+            "Não foi possível enviar a mensagem. Verifique se a solicitação continua aberta."
         ) from error
 
 
@@ -212,7 +212,7 @@ def save_service_request_summary(
 ) -> dict[str, Any]:
     """Salva o resumo produzido pela IA somente para o responsável pelo chamado ou admin."""
     if client is None or not str(request_id or "").strip():
-        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
     if not isinstance(summary, str) or not 15 <= len(summary.strip()) <= 1200:
         raise ServiceRequestRepositoryError("O resumo deve possuir entre 15 e 1.200 caracteres.")
     try:
@@ -223,14 +223,14 @@ def save_service_request_summary(
         return _rpc_row(response)
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível salvar o resumo do atendimento."
+            "Não foi possível salvar o resumo da conversa."
         ) from error
 
 
 def close_service_request(client: Any, request_id: str) -> dict[str, Any]:
     """Encerra o atendimento por operação autorizada no banco."""
     if client is None or not str(request_id or "").strip():
-        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
     try:
         response = client.rpc(
             "close_service_request", {"p_request_id": str(request_id).strip()}
@@ -238,5 +238,5 @@ def close_service_request(client: Any, request_id: str) -> dict[str, Any]:
         return _rpc_row(response)
     except Exception as error:
         raise ServiceRequestRepositoryError(
-            "Não foi possível encerrar o atendimento. Verifique a atribuição e o status atual."
+            "Não foi possível concluir a solicitação. Verifique a responsabilidade e a situação atual."
         ) from error

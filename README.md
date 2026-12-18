@@ -1,10 +1,10 @@
 # ConectaDesk IA
 
-Aplicação web de atendimento inteligente da ConectaTech (organização fictícia).
+Aplicação web de suporte interno da ConectaTech (organização fictícia), com um chat inteligente e acompanhamento de solicitações.
 
 ## Etapa atual
 
-Esta versão inclui autenticação com Supabase Auth e o primeiro fluxo de atendimento pelo chat:
+Esta versão inclui autenticação com Supabase Auth, chat inteligente, histórico e Central de Suporte:
 
 - Cadastro com nome, e-mail e senha.
 - Confirmação de cadastro por link usando `token_hash`.
@@ -15,13 +15,15 @@ Esta versão inclui autenticação com Supabase Auth e o primeiro fluxo de atend
 - Proteção da área autenticada.
 - Chat conectado à base de conhecimento no Supabase.
 - Recuperação TF-IDF dos artigos ativos, respeitando as políticas RLS.
-- Geração de respostas com Gemini e indicação da fonte consultada.
+- Geração de respostas com Gemini e indicação da orientação utilizada.
 - Resposta de contingência com o texto original do artigo quando a API Gemini falhar.
-- Encaminhamento informativo quando não existe artigo suficientemente relacionado.
-- Geração de protocolo persistente no banco para cada pergunta enviada.
-- Histórico pessoal com consulta dos últimos atendimentos após novo login.
+- Encaminhamento informativo quando não existe orientação suficientemente relacionada.
+- Geração de Código do atendimento persistente no banco para cada pergunta enviada.
+- Histórico pessoal com consulta das solicitações após novo login.
+- Central de Suporte para os perfis `attendant` e `admin`.
+- Assunção de solicitações, resumo de conversa com IA, troca de mensagens e conclusão do atendimento.
 
-A fila operacional de atendentes, atualização de status e respostas humanas serão desenvolvidas em etapa posterior.
+A interface apresenta nomes simples: `Chat`, `Histórico`, `Central de Suporte` e `Solicitações Recebidas`. O papel técnico `attendant` aparece para o público como `Equipe de Suporte`.
 
 ## 1. Preparar o ambiente no Windows
 
@@ -86,7 +88,7 @@ where id = (
 );
 ```
 
-O cadastro público sempre cria o papel `user`. Os papéis de atendente e administrador são atribuídos administrativamente.
+O cadastro público sempre cria o papel `user`. O papel técnico `attendant` (Equipe de Suporte) e o papel `admin` são atribuídos administrativamente.
 
 ## 6. Testes locais
 
@@ -123,7 +125,7 @@ ConectaDesk-IA/
 └── .streamlit/
 ```
 
-## 8. Base de conhecimento — integração com Supabase
+## 8. Artigos e Orientações — integração com Supabase
 
 O módulo `services/knowledge_service.py` realiza a recuperação TF-IDF em memória.
 O módulo `repositories/knowledge_repository.py` consulta `public.knowledge_articles`
@@ -165,29 +167,29 @@ O chat autenticado segue este fluxo: valida a pergunta, consulta os artigos ativ
 
 A integração Gemini utiliza o SDK oficial `google-genai` e a Interactions API. O código padrão usa `gemini-3.5-flash-lite` com `thinking_level="minimal"`, configuração indicada para tarefas simples e sensíveis à latência. O tempo real de resposta ainda depende da rede, da disponibilidade e das cotas da API; portanto, a troca busca reduzir a demora, mas não garante um tempo fixo. O código não define um limite rígido de tokens para reduzir o risco de interrupção por corte de geração.
 
-Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa de atendimento humano e registra a solicitação com protocolo. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
+Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa da Equipe de Suporte e registra a solicitação com Código do atendimento. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
 
 Para configurar o Gemini, adicione `GEMINI_API_KEY` ao arquivo local `.streamlit/secrets.toml`. Não insira a chave em `app.py`, não a compartilhe no chat e não envie o arquivo real ao GitHub. O exemplo `secrets.toml.example` contém apenas um marcador fictício.
 
 Os testes automatizados simulam a resposta do Gemini e não consomem a cota da API. A validação real depende de uma chave válida e deve ser realizada pelo chat após o login.
 
 
-## 10. Protocolos e histórico — Etapa 3.6
+## 10. Códigos de atendimento e Histórico — Etapa 3.6
 
-Cada pergunta enviada pelo chat é registrada em `public.service_requests`. O protocolo é gerado pelo PostgreSQL no formato `CD-AAAAMMDD-NNNNNN`. O registro preserva usuário, pergunta, resposta, status, departamento, artigo de origem, fonte e data/hora.
+Cada pergunta enviada pelo chat é registrada em `public.service_requests`. O código do atendimento (campo técnico `protocolo`) é gerado pelo PostgreSQL no formato `CD-AAAAMMDD-NNNNNN`. O registro preserva usuário, pergunta, resposta, status, departamento, artigo de origem, fonte e data/hora.
 
 Para habilitar essa etapa, execute uma única vez o script `database/service_requests_schema.sql` no SQL Editor do Supabase, depois de `database/schema.sql` e `database/knowledge_schema.sql`. O script cria a tabela, sequência, índices e políticas RLS. Ele não altera artigos, perfis nem usuários existentes.
 
-As políticas permitem que cada funcionário insira e consulte somente os próprios registros. Atendentes e administradores podem consultar os registros para a futura fila operacional. Nesta etapa, não existem privilégios de edição ou exclusão; isso preserva o histórico. A alteração de status será implementada com operações específicas na próxima etapa.
+As políticas permitem que cada funcionário insira e consulte somente os próprios registros. A Equipe de Suporte (papel técnico `attendant`) e os administradores podem consultar os registros para a Central de Suporte. Nesta etapa, não existem privilégios de edição ou exclusão diretas; isso preserva o histórico. As mudanças de situação são realizadas por operações específicas e autorizadas no banco.
 
-A tela autenticada possui as áreas `Atendimento` e `Meus atendimentos`. O histórico apresenta até 50 registros recentes da conta autenticada. Se a tabela ainda não tiver sido criada, o chat continuará mostrando a orientação, mas exibirá um aviso de que o protocolo não pôde ser salvo.
+A área autenticada do funcionário possui as opções `Chat` e `Histórico`. O Histórico apresenta até 50 solicitações recentes da conta autenticada. Se a tabela ainda não tiver sido criada, o Chat continuará mostrando a orientação, mas exibirá um aviso de que o Código do atendimento não pôde ser salvo.
 
 ### Validação após executar o SQL
 
 1. Inicie a aplicação e entre com uma conta `user`.
 2. Envie uma pergunta conhecida, por exemplo: `Como faço para solicitar minhas férias?`.
-3. Confirme que a resposta apresenta um protocolo `CD-...`.
-4. Abra `Meus atendimentos` e confira a pergunta, resposta, status e fonte.
+3. Confirme que a resposta apresenta um Código do atendimento no formato `CD-...`.
+4. Abra `Histórico` e confira a pergunta, resposta, situação e orientação consultada.
 5. Saia e entre novamente com a mesma conta; o atendimento deverá continuar no histórico.
 6. No SQL Editor, confira os registros com:
 
@@ -218,16 +220,16 @@ select
 
 Resultado esperado dos privilégios: `pode_consultar = true`, `pode_inserir = true`, `pode_atualizar = false` e `pode_excluir = false`. As políticas RLS ainda limitam quais linhas cada perfil pode consultar ou inserir.
 
-## Etapa 3.7 — Atendimento humano
+## Etapa 3.7 — Central de Suporte
 
-Esta etapa acrescenta uma fila de solicitações encaminhadas e uma conversa vinculada ao protocolo:
+Esta etapa acrescenta a Central de Suporte, com a área `Solicitações Recebidas` e uma conversa vinculada ao Código do atendimento:
 
-- Atendentes e administradores visualizam solicitações abertas na fila.
-- Um atendente assume o protocolo; a operação é atômica para evitar duas atribuições simultâneas.
-- Ao assumir, o ConectaDesk IA tenta gerar um resumo interno com Gemini a partir da pergunta original e das mensagens já registradas.
-- O funcionário pode complementar uma solicitação em `Meus atendimentos` sem abrir outro protocolo.
-- O atendente responde dentro do mesmo protocolo; a conversa fica disponível para o funcionário.
-- O atendente responsável ou um administrador pode encerrar o atendimento.
+- A Equipe de Suporte (papel técnico `attendant`) e os administradores visualizam as solicitações abertas.
+- Uma pessoa da Equipe de Suporte atende uma solicitação; a operação é atômica para evitar duas atribuições simultâneas.
+- Ao iniciar o atendimento, o ConectaDesk IA tenta gerar um resumo da conversa com Gemini, a partir da pergunta original e das mensagens já registradas.
+- O funcionário pode adicionar informações em `Histórico` sem abrir outra solicitação.
+- A Equipe de Suporte responde dentro da mesma solicitação; a conversa fica disponível para o funcionário.
+- A pessoa responsável da Equipe de Suporte ou um administrador pode concluir a solicitação.
 - As mensagens e alterações de status usam funções PostgreSQL autorizadas; a aplicação não recebe permissão de atualização direta na tabela.
 
 ### Atualização do Supabase para a Etapa 3.7
@@ -235,7 +237,7 @@ Esta etapa acrescenta uma fila de solicitações encaminhadas e uma conversa vin
 1. Confirme que `database/service_requests_schema.sql` já foi executado (Etapa 3.6).
 2. No SQL Editor do Supabase, execute todo o conteúdo de `database/human_support_schema.sql`.
 3. Confira se a tabela `service_request_messages`, as novas colunas de atribuição e as funções `claim_service_request`, `post_service_request_message`, `save_service_request_summary` e `close_service_request` foram criadas.
-4. Para testar a fila, use uma segunda conta já confirmada e atribua a ela o papel `attendant` pelo SQL Editor. Substitua o e-mail pelo da conta de teste:
+4. Para testar a Central de Suporte, use uma segunda conta já confirmada e atribua a ela o papel técnico `attendant` pelo SQL Editor. Substitua o e-mail pelo da conta de teste:
 
 ```sql
 update public.profiles
@@ -247,21 +249,40 @@ where id = (
 
 O cadastro público continua criando somente usuários com papel `user`. Não inclua senha, token ou chave em scripts, evidências ou no GitHub.
 
-### Teste funcional da fila
+### Teste funcional da Central de Suporte
 
-1. Entre como `user` e envie uma pergunta que não exista na base de conhecimento. Anote o protocolo criado.
-2. Entre como `attendant` e abra `Fila de atendimento`.
-3. Assuma o protocolo e confira o resumo preparado pela IA.
-4. Envie uma resposta e encerre o atendimento.
-5. Entre novamente como o funcionário e confira a resposta e o histórico de mensagens em `Meus atendimentos`.
+1. Entre como `user` (Funcionário) e envie uma pergunta que não exista nos artigos ativos. Anote o Código do atendimento criado.
+2. Entre como `attendant` (Equipe de Suporte) e abra `Central de Suporte` → `Solicitações Recebidas`.
+3. Selecione `Atender solicitação` e confira o resumo da conversa preparado com IA.
+4. Envie uma mensagem ao funcionário e conclua a solicitação.
+5. Entre novamente como o funcionário e confira a resposta e o histórico de mensagens em `Histórico`.
 
 Se `GEMINI_API_KEY` não estiver configurada ou o modelo não concluir o resumo, o protocolo permanece funcional; a pergunta original e as mensagens ficam disponíveis para leitura manual.
 
-### Estados adicionais
+### Situações internas e textos apresentados
 
-- `encaminhar`: aguardando alguém da equipe assumir.
-- `em_atendimento`: atendente assumiu ou o funcionário enviou complemento.
-- `aguardando_usuario`: atendente enviou mensagem e aguarda retorno.
-- `encerrado`: equipe concluiu o atendimento.
+- `encaminhar`: exibido como **Aguardando a Equipe de Suporte**.
+- `em_atendimento`: exibido como **Em atendimento pela Equipe de Suporte**.
+- `aguardando_usuario`: exibido como **Aguardando sua resposta**.
+- `encerrado`: exibido como **Concluído**.
 
-A fila atualiza quando a tela é carregada ou quando o atendente usa o botão **Atualizar fila**. Notificações externas e atribuição administrativa a uma pessoa específica ficam fora desta etapa.
+As solicitações são atualizadas quando a tela é carregada ou quando a Equipe de Suporte usa o botão **Atualizar solicitações**. Notificações externas e atribuição administrativa a uma pessoa específica ficam fora desta etapa.
+
+
+## 11. Nomenclatura da interface
+
+Os nomes abaixo são usados na interface para facilitar a compreensão por funcionários e pela Equipe de Suporte. Os identificadores técnicos permanecem iguais no banco e no código.
+
+| Nome apresentado na aplicação | Identificador ou significado técnico |
+|---|---|
+| Chat | Interface de perguntas e respostas com o assistente |
+| Histórico | Consulta às solicitações anteriores do funcionário |
+| Equipe de Suporte | Papel técnico `attendant` |
+| Central de Suporte | Área da aplicação destinada aos perfis `attendant` e `admin` |
+| Solicitações Recebidas | Lista de solicitações que aguardam acompanhamento |
+| Código do atendimento | Campo técnico `protocolo` |
+| Atender solicitação | Atribuir a solicitação à pessoa da Equipe de Suporte autenticada |
+| Resumo da conversa | Resumo interno produzido com apoio do Gemini |
+| Concluir solicitação | Encerrar o atendimento, preservando o histórico |
+
+Os valores internos de `role` (`user`, `attendant`, `admin`) e `status` (por exemplo, `encaminhar`, `em_atendimento`, `aguardando_usuario` e `encerrado`) não foram renomeados. Somente os textos apresentados na interface foram ajustados.

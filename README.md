@@ -18,8 +18,10 @@ Esta versão inclui autenticação com Supabase Auth e o primeiro fluxo de atend
 - Geração de respostas com Gemini e indicação da fonte consultada.
 - Resposta de contingência com o texto original do artigo quando a API Gemini falhar.
 - Encaminhamento informativo quando não existe artigo suficientemente relacionado.
+- Geração de protocolo persistente no banco para cada pergunta enviada.
+- Histórico pessoal com consulta dos últimos atendimentos após novo login.
 
-Protocolos, fila de atendentes e administração serão implementados em etapas posteriores. Nesta etapa, o histórico do chat permanece apenas na sessão do navegador e não é salvo no banco.
+A fila operacional de atendentes, atualização de status e respostas humanas serão desenvolvidas em etapa posterior.
 
 ## 1. Preparar o ambiente no Windows
 
@@ -163,8 +165,55 @@ O chat autenticado segue este fluxo: valida a pergunta, consulta os artigos ativ
 
 A integração Gemini utiliza o SDK oficial `google-genai` e a Interactions API. O código padrão usa `gemini-3.5-flash-lite` com `thinking_level="minimal"`, configuração indicada para tarefas simples e sensíveis à latência. O tempo real de resposta ainda depende da rede, da disponibilidade e das cotas da API; portanto, a troca busca reduzir a demora, mas não garante um tempo fixo. O código não define um limite rígido de tokens para reduzir o risco de interrupção por corte de geração.
 
-Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa de atendimento humano; nesta etapa, ainda não é criado um protocolo ou ticket. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
+Se a recuperação não encontrar um artigo, o chat não solicita ao modelo que invente uma resposta. A aplicação informa que a dúvida precisa de atendimento humano e registra a solicitação com protocolo. Se a API Gemini falhar ou não estiver configurada, a aplicação exibe o texto original do artigo aprovado e identifica claramente esse modo de contingência.
 
 Para configurar o Gemini, adicione `GEMINI_API_KEY` ao arquivo local `.streamlit/secrets.toml`. Não insira a chave em `app.py`, não a compartilhe no chat e não envie o arquivo real ao GitHub. O exemplo `secrets.toml.example` contém apenas um marcador fictício.
 
 Os testes automatizados simulam a resposta do Gemini e não consomem a cota da API. A validação real depende de uma chave válida e deve ser realizada pelo chat após o login.
+
+
+## 10. Protocolos e histórico — Etapa 3.6
+
+Cada pergunta enviada pelo chat é registrada em `public.service_requests`. O protocolo é gerado pelo PostgreSQL no formato `CD-AAAAMMDD-NNNNNN`. O registro preserva usuário, pergunta, resposta, status, departamento, artigo de origem, fonte e data/hora.
+
+Para habilitar essa etapa, execute uma única vez o script `database/service_requests_schema.sql` no SQL Editor do Supabase, depois de `database/schema.sql` e `database/knowledge_schema.sql`. O script cria a tabela, sequência, índices e políticas RLS. Ele não altera artigos, perfis nem usuários existentes.
+
+As políticas permitem que cada funcionário insira e consulte somente os próprios registros. Atendentes e administradores podem consultar os registros para a futura fila operacional. Nesta etapa, não existem privilégios de edição ou exclusão; isso preserva o histórico. A alteração de status será implementada com operações específicas na próxima etapa.
+
+A tela autenticada possui as áreas `Atendimento` e `Meus atendimentos`. O histórico apresenta até 50 registros recentes da conta autenticada. Se a tabela ainda não tiver sido criada, o chat continuará mostrando a orientação, mas exibirá um aviso de que o protocolo não pôde ser salvo.
+
+### Validação após executar o SQL
+
+1. Inicie a aplicação e entre com uma conta `user`.
+2. Envie uma pergunta conhecida, por exemplo: `Como faço para solicitar minhas férias?`.
+3. Confirme que a resposta apresenta um protocolo `CD-...`.
+4. Abra `Meus atendimentos` e confira a pergunta, resposta, status e fonte.
+5. Saia e entre novamente com a mesma conta; o atendimento deverá continuar no histórico.
+6. No SQL Editor, confira os registros com:
+
+```sql
+select protocolo, user_id, pergunta, status, departamento, artigo_id, fonte, created_at
+from public.service_requests
+order by created_at desc
+limit 20;
+```
+
+Para conferir a tabela e as políticas RLS:
+
+```sql
+select to_regclass('public.service_requests') as tabela_criada;
+
+select policyname, cmd
+from pg_policies
+where schemaname = 'public'
+  and tablename = 'service_requests'
+order by policyname;
+
+select
+    has_table_privilege('authenticated', 'public.service_requests', 'SELECT') as pode_consultar,
+    has_table_privilege('authenticated', 'public.service_requests', 'INSERT') as pode_inserir,
+    has_table_privilege('authenticated', 'public.service_requests', 'UPDATE') as pode_atualizar,
+    has_table_privilege('authenticated', 'public.service_requests', 'DELETE') as pode_excluir;
+```
+
+Resultado esperado dos privilégios: `pode_consultar = true`, `pode_inserir = true`, `pode_atualizar = false` e `pode_excluir = false`. As políticas RLS ainda limitam quais linhas cada perfil pode consultar ou inserir.

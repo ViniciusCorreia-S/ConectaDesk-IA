@@ -9,6 +9,11 @@ import os
 import streamlit as st
 
 from services.chat_service import process_question
+from repositories.service_request_repository import (
+    ServiceRequestRepositoryError,
+    create_service_request,
+    list_user_service_requests,
+)
 
 from repositories.supabase_client import (
     build_auth_redirect_url,
@@ -49,8 +54,8 @@ st.markdown(
 
 def show_brand_title(*, compact: bool = False) -> None:
     """Exibe o ícone escolhido ao lado do nome do ConectaDesk IA."""
-    icon_size = 30 if compact else 50
-    icon_col, title_col = st.columns([1, 6] if compact else [1, 12], vertical_alignment="center")
+    icon_size = 30 if compact else 46
+    icon_col, title_col = st.columns([1, 6] if compact else [1, 8], vertical_alignment="center")
     with icon_col:
         st.image(BRAND_ICON_URL, width=icon_size, alt="Ícone do ConectaDesk IA")
     with title_col:
@@ -296,6 +301,66 @@ def _read_secret(name: str, default: str = "") -> str:
     return str(value or os.getenv(name, default)).strip()
 
 
+def _format_request_datetime(value: str) -> str:
+    """Formata a data do Supabase para o fuso horário de Salvador."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.astimezone(ZoneInfo("America/Bahia")).strftime("%d/%m/%Y às %H:%M")
+    except (TypeError, ValueError):
+        return str(value or "Data não disponível")
+
+
+def show_service_history(client, user_id: str) -> None:
+    st.subheader("Meus atendimentos")
+    st.caption("Consulte os protocolos e as orientações das suas solicitações anteriores.")
+
+    try:
+        requests = list_user_service_requests(client, user_id, limit=50)
+    except ServiceRequestRepositoryError:
+        st.error(
+            "Não foi possível carregar seu histórico. Verifique se a estrutura de "
+            "atendimentos foi criada no Supabase e tente novamente."
+        )
+        return
+
+    if not requests:
+        st.info("Você ainda não possui atendimentos registrados.")
+        return
+
+    st.caption(f"Exibindo {len(requests)} atendimento(s), do mais recente ao mais antigo.")
+    status_labels = {
+        "respondido": "Respondido pela IA",
+        "fallback_base": "Orientação original da base",
+        "encaminhar": "Aguardando atendimento humano",
+        "esclarecer": "Aguardando esclarecimento",
+        "erro_base": "Falha na consulta à base",
+        "erro_api": "Falha na integração com IA",
+        "incompleto": "Geração incompleta",
+        "entrada_invalida": "Entrada inválida",
+    }
+
+    for item in requests:
+        protocol = str(item.get("protocolo") or "Protocolo indisponível")
+        created_at = _format_request_datetime(item.get("created_at", ""))
+        status = str(item.get("status") or "")
+        label = status_labels.get(status, status or "Status não informado")
+        with st.expander(f"{protocol} · {label} · {created_at}"):
+            st.markdown("**Sua pergunta**")
+            st.write(item.get("pergunta") or "Pergunta não registrada.")
+            st.markdown("**Resposta do ConectaDesk IA**")
+            st.markdown(item.get("resposta") or "Nenhuma resposta foi registrada.")
+            if item.get("departamento"):
+                st.caption(f"Departamento: {item['departamento']}")
+            if item.get("artigo_id"):
+                source_label = f"Artigo {item['artigo_id']}"
+                if item.get("fonte"):
+                    source_label += f" · {item['fonte']}"
+                st.caption(f"Fonte consultada: {source_label}")
+
+
 def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> None:
     profile = st.session_state.get("current_profile", {})
     full_name = profile.get("full_name") or "Usuário"
@@ -306,8 +371,6 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         "admin": "Administrador",
     }
 
-    # Evita que o histórico temporário de uma conta apareça para outra conta
-    # quando o mesmo navegador encerra a sessão e inicia um novo login.
     profile_id = str(profile.get("id") or "")
     if st.session_state.get("chat_owner_id") != profile_id:
         st.session_state["chat_owner_id"] = profile_id
@@ -321,21 +384,36 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         st.divider()
         if st.button("Nova conversa", use_container_width=True):
             st.session_state["chat_messages"] = []
+            st.session_state["home_view"] = "Atendimento"
             st.rerun()
         if st.button("Sair da conta", use_container_width=True):
             sign_out(client)
             st.session_state.pop("current_profile", None)
             st.session_state.pop("chat_messages", None)
             st.session_state.pop("chat_owner_id", None)
+            st.session_state.pop("home_view", None)
             st.rerun()
         if not gemini_api_key:
             st.warning(
                 "A chave GEMINI_API_KEY não está configurada. "
                 "O chat usará o texto original da base quando localizar um artigo."
             )
-        st.caption("O histórico desta conversa fica somente nesta sessão do navegador.")
 
-    st.title("Atendimento inteligente")
+    show_brand_title(compact=True)
+    st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
+    selected_view = st.radio(
+        "Área",
+        ["Atendimento", "Meus atendimentos"],
+        horizontal=True,
+        key="home_view",
+        label_visibility="collapsed",
+    )
+
+    if selected_view == "Meus atendimentos":
+        show_service_history(client, profile_id)
+        return
+
+    st.subheader("Atendimento inteligente")
     st.markdown(
         "Faça uma pergunta sobre os procedimentos internos da ConectaTech. "
         "O ConectaDesk IA consulta primeiro a base de conhecimento e só então "
@@ -363,6 +441,26 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 gemini_api_key,
                 model_id=gemini_model or DEFAULT_GEMINI_MODEL,
             )
+
+        # O atendimento é salvo independentemente de a IA responder ou encaminhar.
+        # A falha no registro não impede a exibição da orientação ao funcionário.
+        try:
+            saved_request = create_service_request(
+                client,
+                profile_id,
+                question,
+                result,
+            )
+            result["protocolo"] = saved_request.get("protocolo")
+            result["created_at"] = saved_request.get("created_at")
+            result["registro_salvo"] = True
+        except ServiceRequestRepositoryError:
+            result["registro_salvo"] = False
+            result["registro_aviso"] = (
+                "A resposta foi preparada, mas não foi possível salvar o protocolo. "
+                "Tente atualizar a página ou procure o suporte."
+            )
+
         st.session_state["chat_messages"].append(
             {
                 "role": "assistant",
@@ -371,6 +469,9 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 "aviso": result.get("aviso", ""),
                 "fonte": result.get("fonte"),
                 "sugestoes": result.get("sugestoes", []),
+                "protocolo": result.get("protocolo"),
+                "registro_salvo": result.get("registro_salvo", False),
+                "registro_aviso": result.get("registro_aviso", ""),
             }
         )
 
@@ -382,13 +483,19 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 if status == "fallback_base":
                     st.warning(message.get("aviso") or "Resposta apresentada diretamente da base de conhecimento.")
                 elif status == "encaminhar":
-                    st.info("Orientação não localizada — é necessário atendimento humano.")
+                    st.info("Orientação não localizada — sua solicitação foi registrada para acompanhamento humano.")
                 elif status == "esclarecer":
                     suggestions = message.get("sugestoes") or []
                     if suggestions:
                         st.caption("Procedimentos possivelmente relacionados: " + "; ".join(suggestions))
                 elif status in {"erro_base", "erro_api", "incompleto"}:
                     st.error("O atendimento não pôde ser concluído automaticamente.")
+
+                protocol = message.get("protocolo")
+                if protocol:
+                    st.caption(f"Protocolo: {protocol}")
+                elif message.get("registro_salvo") is False:
+                    st.error(message.get("registro_aviso") or "Não foi possível salvar este atendimento.")
 
                 source = message.get("fonte")
                 if source:

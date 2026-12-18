@@ -1,4 +1,4 @@
-# Etapa 3.6 — Protocolos e histórico de atendimentos
+# Protocolos e histórico de atendimentos
 
 ## Objetivo
 
@@ -97,7 +97,7 @@ O registro recém-criado deve aparecer na primeira linha.
 
 A tabela aceita os estados `respondido`, `fallback_base`, `encaminhar`, `esclarecer`, `erro_base`, `erro_api`, `incompleto` e `entrada_invalida`.
 
-## Limites desta etapa
+## Limites
 
 - O funcionário consulta apenas os próprios atendimentos.
 - O registro é imutável pela aplicação nesta etapa: não existem privilégios de `UPDATE` ou `DELETE` para `authenticated`.

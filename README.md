@@ -217,3 +217,51 @@ select
 ```
 
 Resultado esperado dos privilégios: `pode_consultar = true`, `pode_inserir = true`, `pode_atualizar = false` e `pode_excluir = false`. As políticas RLS ainda limitam quais linhas cada perfil pode consultar ou inserir.
+
+## Etapa 3.7 — Atendimento humano
+
+Esta etapa acrescenta uma fila de solicitações encaminhadas e uma conversa vinculada ao protocolo:
+
+- Atendentes e administradores visualizam solicitações abertas na fila.
+- Um atendente assume o protocolo; a operação é atômica para evitar duas atribuições simultâneas.
+- Ao assumir, o ConectaDesk IA tenta gerar um resumo interno com Gemini a partir da pergunta original e das mensagens já registradas.
+- O funcionário pode complementar uma solicitação em `Meus atendimentos` sem abrir outro protocolo.
+- O atendente responde dentro do mesmo protocolo; a conversa fica disponível para o funcionário.
+- O atendente responsável ou um administrador pode encerrar o atendimento.
+- As mensagens e alterações de status usam funções PostgreSQL autorizadas; a aplicação não recebe permissão de atualização direta na tabela.
+
+### Atualização do Supabase para a Etapa 3.7
+
+1. Confirme que `database/service_requests_schema.sql` já foi executado (Etapa 3.6).
+2. No SQL Editor do Supabase, execute todo o conteúdo de `database/human_support_schema.sql`.
+3. Confira se a tabela `service_request_messages`, as novas colunas de atribuição e as funções `claim_service_request`, `post_service_request_message`, `save_service_request_summary` e `close_service_request` foram criadas.
+4. Para testar a fila, use uma segunda conta já confirmada e atribua a ela o papel `attendant` pelo SQL Editor. Substitua o e-mail pelo da conta de teste:
+
+```sql
+update public.profiles
+set role = 'attendant'
+where id = (
+    select id from auth.users where email = 'email-da-conta-de-atendente@exemplo.com'
+);
+```
+
+O cadastro público continua criando somente usuários com papel `user`. Não inclua senha, token ou chave em scripts, evidências ou no GitHub.
+
+### Teste funcional da fila
+
+1. Entre como `user` e envie uma pergunta que não exista na base de conhecimento. Anote o protocolo criado.
+2. Entre como `attendant` e abra `Fila de atendimento`.
+3. Assuma o protocolo e confira o resumo preparado pela IA.
+4. Envie uma resposta e encerre o atendimento.
+5. Entre novamente como o funcionário e confira a resposta e o histórico de mensagens em `Meus atendimentos`.
+
+Se `GEMINI_API_KEY` não estiver configurada ou o modelo não concluir o resumo, o protocolo permanece funcional; a pergunta original e as mensagens ficam disponíveis para leitura manual.
+
+### Estados adicionais
+
+- `encaminhar`: aguardando alguém da equipe assumir.
+- `em_atendimento`: atendente assumiu ou o funcionário enviou complemento.
+- `aguardando_usuario`: atendente enviou mensagem e aguarda retorno.
+- `encerrado`: equipe concluiu o atendimento.
+
+A fila atualiza quando a tela é carregada ou quando o atendente usa o botão **Atualizar fila**. Notificações externas e atribuição administrativa a uma pessoa específica ficam fora desta etapa.

@@ -1,4 +1,4 @@
-# Etapa 3.5 — Integração da base de conhecimento ao chat
+# Integração da base de conhecimento ao chat
 
 ## O que foi implementado
 
@@ -54,7 +54,7 @@ Entre com uma conta já confirmada e execute os cenários abaixo:
 
 Para validar a contingência, interrompa temporariamente o acesso à chave Gemini (por exemplo, remova-a apenas do `secrets.toml` e reinicie a aplicação). Uma pergunta conhecida deve exibir o texto original do procedimento com aviso de contingência. Depois, restaure a configuração. Não compartilhe a chave ou capturas que a revelem.
 
-## Limitações desta etapa
+## Limitações
 
 - O histórico é mantido apenas em memória na sessão do navegador; não é salvo permanentemente.
 - Perguntas sem correspondência não geram ticket automaticamente; o chat informa que é necessário atendimento humano.

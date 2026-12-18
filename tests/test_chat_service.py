@@ -39,7 +39,7 @@ class ChatServiceTests(unittest.TestCase):
         result = process_question(object(), "Política de estudos no exterior?", "fake-key")
 
         self.assertEqual(result["status"], "encaminhar")
-        self.assertIn("não abre um protocolo automaticamente", result["resposta"])
+        self.assertIn("Sua solicitação será registrada", result["resposta"])
         generate_mock.assert_not_called()
 
     @patch("services.chat_service.search_knowledge_base")

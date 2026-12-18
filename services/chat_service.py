@@ -46,8 +46,8 @@ def process_question(
             "resposta": (
                 "Não encontrei uma orientação suficientemente relacionada na base de "
                 "conhecimento. Para evitar uma informação incorreta, esta dúvida precisa "
-                "ser tratada por um atendente humano. Esta versão ainda não abre um "
-                "protocolo automaticamente."
+                "ser tratada por um atendente humano. Sua solicitação será registrada "
+                "com um protocolo para acompanhamento."
             ),
             "fonte": None,
         }

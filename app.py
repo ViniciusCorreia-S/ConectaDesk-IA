@@ -14,10 +14,12 @@ from repositories.service_request_repository import (
     claim_service_request,
     close_service_request,
     create_service_request,
+    create_service_request_feedback,
     decide_service_request_support,
     list_service_request_messages,
     list_support_requests,
     list_user_service_requests,
+    list_user_service_request_feedback,
     post_service_request_message,
 )
 from services.human_support_service import summarize_assigned_request
@@ -44,6 +46,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 CHAT_VIEW = "Chat"
 HISTORY_VIEW = "Histórico"
 SUPPORT_VIEW = "Central de Suporte"
+EVALUATABLE_REQUEST_STATUSES = {"respondido", "fallback_base", "encerrado"}
 
 st.set_page_config(
     page_title="ConectaDesk IA",
@@ -428,6 +431,17 @@ def show_service_history(client, user_id: str) -> None:
         st.info("Você ainda não tem solicitações no histórico.")
         return
 
+    try:
+        feedback_rows = list_user_service_request_feedback(client, user_id, limit=100)
+    except ServiceRequestRepositoryError:
+        feedback_rows = []
+        st.warning("Não foi possível carregar suas avaliações anteriores.")
+    feedback_by_request = {
+        str(row.get("request_id")): row
+        for row in feedback_rows
+        if row.get("request_id")
+    }
+
     st.caption(f"Exibindo {len(requests)} solicitação(ões), da mais recente à mais antiga.")
     for item in requests:
         protocol = str(item.get("protocolo") or "Código do atendimento indisponível")
@@ -470,6 +484,52 @@ def show_service_history(client, user_id: str) -> None:
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
+
+            # A avaliação é liberada somente quando a orientação ou o atendimento foi concluído.
+            if status in EVALUATABLE_REQUEST_STATUSES:
+                existing_feedback = feedback_by_request.get(str(item.get("id") or ""))
+                st.divider()
+                st.markdown("**Avalie este atendimento**")
+                if existing_feedback:
+                    rating = int(existing_feedback.get("rating") or 0)
+                    stars = "★" * max(0, min(rating, 5)) + "☆" * (5 - max(0, min(rating, 5)))
+                    st.success(f"Sua avaliação: {stars} ({rating}/5)")
+                    if existing_feedback.get("comment"):
+                        st.caption("Seu comentário:")
+                        st.write(existing_feedback["comment"])
+                    st.caption("Obrigado por ajudar a melhorar o ConectaDesk IA!")
+                else:
+                    st.caption("Sua opinião é importante. 1 estrela = Não ajudou · 5 estrelas = Ajudou muito. O comentário é opcional.")
+                    with st.form(f"feedback_form_{item['id']}"):
+                        rating = st.radio(
+                            "Nota",
+                            options=[1, 2, 3, 4, 5],
+                            horizontal=True,
+                            format_func=lambda value: f"{value} ★",
+                            key=f"feedback_rating_{item['id']}",
+                        )
+                        feedback_comment = st.text_area(
+                            "Comentário (opcional)",
+                            max_chars=1000,
+                            placeholder="Conte-nos o que podemos melhorar...",
+                            key=f"feedback_comment_{item['id']}",
+                        )
+                        feedback_submitted = st.form_submit_button(
+                            "Enviar avaliação", use_container_width=True
+                        )
+                    if feedback_submitted:
+                        try:
+                            create_service_request_feedback(
+                                client,
+                                user_id,
+                                str(item["id"]),
+                                rating,
+                                feedback_comment,
+                            )
+                            st.success("Obrigado! Sua avaliação foi registrada.")
+                            st.rerun()
+                        except ServiceRequestRepositoryError as error:
+                            st.error(str(error))
 
 
 def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model: str) -> None:
@@ -643,7 +703,6 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
             st.write("• Esqueci minha senha de acesso à empresa. Como recupero?")
             st.write("• Como faço a prestação de contas de uma viagem?")
             st.write("• Como reservo uma sala para uma reunião?")
-            st.write("• Qual é a política de licença para estudos no exterior?")
 
     question = st.chat_input("Digite sua pergunta para o ConectaDesk IA...")
     if question:

@@ -269,3 +269,79 @@ def decide_service_request_support(
         raise ServiceRequestRepositoryError(
             "Não foi possível registrar sua escolha. Atualize o Histórico e tente novamente."
         ) from error
+
+
+FEEDBACK_COLUMNS = "id, request_id, user_id, rating, comment, created_at"
+EVALUATABLE_REQUEST_STATUSES = {"respondido", "fallback_base", "encerrado"}
+
+
+def create_service_request_feedback(
+    client: Any,
+    user_id: str,
+    request_id: str,
+    rating: int,
+    comment: str = "",
+) -> dict[str, Any]:
+    """Registra uma única avaliação do proprietário para um atendimento concluído.
+
+    A propriedade do protocolo e o estado elegível são novamente verificados pela
+    política RLS no Supabase. A restrição UNIQUE(request_id) evita avaliações duplicadas.
+    """
+    if client is None:
+        raise ServiceRequestRepositoryError("A conexão com o banco não está disponível.")
+    if not str(user_id or "").strip() or not str(request_id or "").strip():
+        raise ServiceRequestRepositoryError("Não foi possível identificar o atendimento.")
+    if not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 5:
+        raise ServiceRequestRepositoryError("A avaliação deve ser de 1 a 5 estrelas.")
+    if not isinstance(comment, str):
+        raise ServiceRequestRepositoryError("O comentário informado não é válido.")
+    clean_comment = comment.strip()
+    if len(clean_comment) > 1000:
+        raise ServiceRequestRepositoryError("O comentário deve possuir no máximo 1.000 caracteres.")
+
+    payload = {
+        "request_id": str(request_id).strip(),
+        "user_id": str(user_id).strip(),
+        "rating": rating,
+        "comment": clean_comment or None,
+    }
+    try:
+        response = client.table("service_request_feedback").insert(payload).execute()
+        rows = getattr(response, "data", None) or []
+        if not rows or not isinstance(rows[0], dict):
+            raise RuntimeError("O banco não retornou a avaliação criada.")
+        return dict(rows[0])
+    except Exception as error:
+        raise ServiceRequestRepositoryError(
+            "Não foi possível registrar sua avaliação. Ela pode já ter sido enviada ou o atendimento não estar concluído."
+        ) from error
+
+
+def list_user_service_request_feedback(
+    client: Any,
+    user_id: str,
+    *,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Lista as avaliações do funcionário autenticado; a RLS também restringe a leitura."""
+    if client is None:
+        raise ServiceRequestRepositoryError("A conexão com o banco não está disponível.")
+    if not str(user_id or "").strip():
+        raise ServiceRequestRepositoryError("Não foi possível identificar o usuário autenticado.")
+    if not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ServiceRequestRepositoryError("O limite de avaliações deve estar entre 1 e 200.")
+    try:
+        response = (
+            client.table("service_request_feedback")
+            .select(FEEDBACK_COLUMNS)
+            .eq("user_id", str(user_id).strip())
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        rows = getattr(response, "data", None) or []
+        return [dict(row) for row in rows if isinstance(row, dict)]
+    except Exception as error:
+        raise ServiceRequestRepositoryError(
+            "Não foi possível carregar suas avaliações. Verifique a conexão e tente novamente."
+        ) from error

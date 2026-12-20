@@ -22,6 +22,8 @@ Esta versão inclui autenticação com Supabase Auth, chat inteligente, históri
 - Histórico pessoal com consulta das solicitações após novo login.
 - Central de Suporte para os perfis `attendant` e `admin`.
 - Assunção de solicitações, resumo de conversa com IA, troca de mensagens e conclusão do atendimento.
+- Avaliação de 1 a 5 estrelas para orientações e atendimentos concluídos, com comentário opcional.
+- Histórico das avaliações do próprio funcionário, com uma avaliação por protocolo.
 
 A interface apresenta nomes simples: `Chat`, `Histórico`, `Central de Suporte` e `Solicitações Recebidas`. O papel técnico `attendant` aparece para o público como `Equipe de Suporte`.
 
@@ -100,7 +102,11 @@ python -m unittest discover -s tests -v
 
 Os testes automatizados verificam validações de entrada, solicitação de cadastro, verificação de `token_hash`, recuperação de senha e leitura do perfil. O cadastro, login, confirmação e recuperação reais exigem um projeto Supabase e SMTP configurados.
 
-## 7. Segurança e limitações
+## 7. Avaliação da experiência
+
+Após concluir uma resposta da IA, apresentar uma orientação de contingência ou encerrar um atendimento humano, o funcionário pode avaliar a experiência com uma nota de 1 a 5 estrelas. O comentário é opcional. Para habilitar a funcionalidade, execute `database/service_request_feedback_schema.sql` no SQL Editor do Supabase. Cada protocolo aceita uma única avaliação e as políticas RLS restringem a leitura ao próprio funcionário e à administração.
+
+## 8. Segurança e limitações
 
 - A chave publicável é usada em conjunto com políticas RLS.
 - Senhas nunca são gravadas em tabelas próprias ou arquivos.

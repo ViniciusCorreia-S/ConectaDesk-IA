@@ -1,8 +1,6 @@
--- ConectaDesk IA | Etapa 3.8 - Escolha do funcionário antes do encaminhamento
--- Execute uma única vez no SQL Editor do Supabase, após a migração da Etapa 3.7.
--- Mantém todos os protocolos e registros anteriores.
+-- Escolha do funcionário antes do encaminhamento
 
--- 1. Novos estados para controlar a decisão do funcionário.
+-- Novos estados para controlar a decisão do funcionário.
 alter table public.service_requests
     drop constraint if exists service_requests_status_check;
 
@@ -14,8 +12,7 @@ alter table public.service_requests
         'aguardando_confirmacao', 'nao_encaminhado'
     ));
 
--- 2. Reforça a política de leitura: a Equipe de Suporte só vê registros
--- que o funcionário efetivamente enviou para atendimento humano.
+-- Equipe de Suporte só vê registros que o funcionário enviou para atendimento humano.
 drop policy if exists service_requests_select_owner_or_support
     on public.service_requests;
 create policy service_requests_select_owner_or_support
@@ -35,9 +32,7 @@ using (
     )
 );
 
--- 3. Impede que o cliente crie diretamente um chamado já encaminhado.
--- O funcionário pode registrar a pergunta em estado privado, e somente
--- a função decide_service_request_support pode torná-la visível à equipe.
+-- Impede que o cliente crie diretamente um chamado já encaminhado.
 drop policy if exists service_requests_insert_owner
     on public.service_requests;
 create policy service_requests_insert_owner
@@ -52,8 +47,7 @@ with check (
     )
 );
 
--- 4. Decisão segura e atômica. Somente o proprietário do registro pode
--- confirmar o encaminhamento ou optar por não enviá-lo ao suporte.
+-- Somente o proprietário do registro pode confirmar o encaminhamento ou optar por não enviá-lo ao suporte.
 create or replace function public.decide_service_request_support(
     p_request_id uuid,
     p_send_to_support boolean
@@ -108,12 +102,3 @@ $$;
 
 revoke all on function public.decide_service_request_support(uuid, boolean) from public, anon;
 grant execute on function public.decide_service_request_support(uuid, boolean) to authenticated;
-
--- 5. Verificações pós-migração (execute separadamente).
--- select status, count(*) from public.service_requests group by status order by status;
--- select policyname, cmd from pg_policies
--- where schemaname = 'public' and tablename = 'service_requests'
--- order by policyname;
--- select routine_name from information_schema.routines
--- where routine_schema = 'public'
---   and routine_name = 'decide_service_request_support';

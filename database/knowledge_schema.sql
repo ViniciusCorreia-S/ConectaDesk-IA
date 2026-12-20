@@ -1,10 +1,6 @@
--- ConectaDesk IA | Base de conhecimento e políticas de acesso
--- Execute este arquivo no SQL Editor do Supabase DEPOIS de schema.sql.
--- Este script não altera a tabela public.profiles nem os usuários existentes.
--- Os artigos antigos (RH001, TI001, FIN001, ADM001 etc.) serão importados
--- em uma etapa posterior; este script cria apenas a estrutura.
+-- Base de conhecimento e políticas de acesso
 
--- 1. Tabela de artigos da base de conhecimento.
+-- Tabela de artigos da base de conhecimento.
 create table if not exists public.knowledge_articles (
     id text primary key
         check (length(btrim(id)) between 1 and 30),
@@ -36,7 +32,7 @@ comment on column public.knowledge_articles.fonte is
 comment on column public.knowledge_articles.ativo is
     'Quando verdadeiro, o artigo pode ser recuperado pelo atendimento.';
 
--- 2. Índices para filtros comuns da aplicação.
+-- Índices para filtros comuns da aplicação.
 create index if not exists idx_knowledge_articles_departamento
     on public.knowledge_articles (departamento);
 
@@ -44,7 +40,7 @@ create index if not exists idx_knowledge_articles_ativos
     on public.knowledge_articles (id)
     where ativo = true;
 
--- 3. Atualização automática do campo updated_at.
+-- Atualização automática do campo updated_at.
 create or replace function public.set_knowledge_articles_updated_at()
 returns trigger
 language plpgsql
@@ -64,7 +60,7 @@ create trigger knowledge_articles_set_updated_at
     for each row
     execute function public.set_knowledge_articles_updated_at();
 
--- 4. Segurança: acesso negado por padrão e RLS obrigatória.
+-- Segurança: acesso negado por padrão e RLS obrigatória.
 alter table public.knowledge_articles enable row level security;
 
 revoke all on table public.knowledge_articles from anon, authenticated;
@@ -148,10 +144,3 @@ create policy knowledge_articles_delete_admin
               and p.role = 'admin'
         )
     );
-
--- 5. Verificações rápidas após a execução (executar separadamente, se desejado):
--- select to_regclass('public.knowledge_articles') as tabela_criada;
--- select count(*) from public.knowledge_articles; -- deve retornar 0 antes da importação.
--- select policyname, cmd from pg_policies
--- where schemaname = 'public' and tablename = 'knowledge_articles'
--- order by policyname;

@@ -1,4 +1,4 @@
-# Etapa 3.8 — Encaminhamento com escolha do funcionário
+# Encaminhamento com escolha do funcionário
 
 ## Objetivo
 

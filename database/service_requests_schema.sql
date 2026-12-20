@@ -1,12 +1,10 @@
--- ConectaDesk IA | Registro de atendimentos e protocolos
--- Execute no SQL Editor do Supabase DEPOIS de schema.sql e knowledge_schema.sql.
--- O script não altera perfis, contas, artigos ou registros existentes.
+-- Registro de atendimentos e protocolos
 
--- 1. Sequência usada para gerar protocolos únicos.
+-- Sequência usada para gerar protocolos únicos.
 create sequence if not exists public.service_request_protocol_seq;
 grant usage, select on sequence public.service_request_protocol_seq to authenticated;
 
--- 2. Tabela de atendimentos.
+-- Tabela de atendimentos.
 create table if not exists public.service_requests (
     id uuid primary key default gen_random_uuid(),
     protocolo text not null unique default (
@@ -46,13 +44,12 @@ comment on column public.service_requests.user_id is
 comment on column public.service_requests.status is
     'Estado do processamento; encaminhar indica necessidade de atendimento humano.';
 
--- 3. Índices para consultar o histórico por usuário e data.
+-- Índices para consultar o histórico por usuário e data.
 create index if not exists idx_service_requests_user_created
     on public.service_requests (user_id, created_at desc);
 create index if not exists idx_service_requests_status_created
     on public.service_requests (status, created_at desc);
 
--- 4. Atualização do timestamp quando uma etapa futura modificar o atendimento.
 create or replace function public.set_service_requests_updated_at()
 returns trigger
 language plpgsql
@@ -71,7 +68,7 @@ create trigger service_requests_set_updated_at
     for each row
     execute function public.set_service_requests_updated_at();
 
--- 5. RLS: cada funcionário vê somente os próprios registros.
+-- RLS: cada funcionário vê somente os próprios registros.
 -- Atendentes e administradores podem consultar todos para a futura fila de atendimento.
 alter table public.service_requests enable row level security;
 revoke all on table public.service_requests from anon, authenticated;
@@ -100,14 +97,3 @@ create policy service_requests_insert_owner
     for insert
     to authenticated
     with check (user_id = (select auth.uid()));
-
--- Não são criadas políticas nem privilégios de UPDATE/DELETE nesta etapa.
--- Isso preserva a integridade do histórico. A gestão de status será tratada
--- posteriormente com operações específicas para atendentes e administradores.
-
--- 6. Verificações para executar separadamente após a criação:
--- select to_regclass('public.service_requests') as tabela_criada;
--- select count(*) from public.service_requests;
--- select policyname, cmd from pg_policies
--- where schemaname = 'public' and tablename = 'service_requests'
--- order by policyname;

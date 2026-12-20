@@ -1,7 +1,5 @@
--- ConectaDesk IA | Estrutura inicial de perfis e controle de acesso
--- Execute no SQL Editor do seu projeto Supabase.
--- Contas novas sempre recebem role='user'. Atendente/admin são atribuídos
--- manualmente por um administrador do projeto, nunca pelo formulário público.
+-- Estrutura inicial de perfis e controle de acesso
+-- Contas novas sempre recebem role='user'.
 
 create table if not exists public.profiles (
     id uuid primary key references auth.users(id) on delete cascade,
@@ -51,9 +49,7 @@ create trigger on_auth_user_created
     after insert on auth.users
     for each row execute function public.handle_new_user();
 
--- Exemplo: após criar sua própria conta, atribua o perfil administrador
--- substituindo o e-mail pelo endereço usado no cadastro.
--- Execute manualmente no SQL Editor com a conta proprietária do projeto:
+-- Perfil administrador
 -- update public.profiles
 -- set role = 'admin'
 -- where id = (select id from auth.users where email = 'seu-email@exemplo.com');

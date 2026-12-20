@@ -1,11 +1,8 @@
--- ConectaDesk IA | Importação inicial da base de conhecimento
+-- Importação inicial da base de conhecimento
 -- Fonte: base_conhecimento_conectadesk.csv (Sprint 07)
--- Contém os 12 procedimentos originais da ConectaTech fictícia.
+-- Contém os 12 procedimentos.
 --
 -- Pré-requisito: executar database/knowledge_schema.sql antes deste arquivo.
--- Segurança: execute no SQL Editor do projeto Supabase.
--- Idempotência: artigos com ID já existente NÃO serão sobrescritos.
--- Os artigos importados recebem ativo = TRUE pelo valor padrão da tabela.
 
 BEGIN;
 
@@ -28,20 +25,3 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 COMMIT;
-
--- Verificações pós-importação (execute separadamente, se desejar):
--- 1) Total de artigos:
--- SELECT COUNT(*) AS total_artigos FROM public.knowledge_articles;
--- Resultado esperado em uma base vazia: 12.
---
--- 2) Distribuição por departamento:
--- SELECT departamento, COUNT(*) AS quantidade
--- FROM public.knowledge_articles
--- GROUP BY departamento
--- ORDER BY departamento;
--- Resultado esperado: 3 artigos por departamento.
---
--- 3) Conferência dos identificadores:
--- SELECT id, departamento, assunto, ativo
--- FROM public.knowledge_articles
--- ORDER BY id;

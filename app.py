@@ -643,6 +643,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
             st.write("• Esqueci minha senha de acesso à empresa. Como recupero?")
             st.write("• Como faço a prestação de contas de uma viagem?")
             st.write("• Como reservo uma sala para uma reunião?")
+            st.write("• Qual é a política de licença para estudos no exterior?")
 
     question = st.chat_input("Digite sua pergunta para o ConectaDesk IA...")
     if question:

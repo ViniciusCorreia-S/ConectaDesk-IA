@@ -1,8 +1,6 @@
--- ConectaDesk IA | Fila humana, mensagens, atribuição e resumo de IA
--- Execute no SQL Editor após service_requests_schema.sql.
--- O script preserva os protocolos e atendimentos já existentes.
+-- Fila humana, mensagens, atribuição e resumo de IA
 
--- 1. Metadados de atribuição, solicitante e resumo.
+-- Metadados de atribuição, solicitante e resumo.
 alter table public.service_requests
     add column if not exists solicitante_nome text,
     add column if not exists assigned_to uuid references auth.users(id) on delete set null,
@@ -39,7 +37,7 @@ create trigger service_requests_set_requester_name
 before insert on public.service_requests
 for each row execute function public.set_service_request_requester_name();
 
--- 2. Novos estados para a conversa com a equipe humana.
+-- Novos estados para a conversa com a equipe humana.
 alter table public.service_requests
     drop constraint if exists service_requests_status_check;
 alter table public.service_requests
@@ -55,7 +53,7 @@ create index if not exists idx_service_requests_support_queue
 create index if not exists idx_service_requests_assigned_to
     on public.service_requests (assigned_to, status, created_at desc);
 
--- 3. Mensagens da conversa associadas ao protocolo.
+-- Mensagens da conversa associadas ao protocolo.
 create table if not exists public.service_request_messages (
     id uuid primary key default gen_random_uuid(),
     request_id uuid not null references public.service_requests(id) on delete cascade,
@@ -95,7 +93,7 @@ using (
     )
 );
 
--- 4. Atendente/admin assume um atendimento pendente. O bloqueio FOR UPDATE
+-- Atendente/admin assume um atendimento pendente. O bloqueio FOR UPDATE
 -- impede dois atendentes de assumirem o mesmo chamado ao mesmo tempo.
 create or replace function public.claim_service_request(p_request_id uuid)
 returns jsonb
@@ -145,7 +143,7 @@ begin
 end;
 $$;
 
--- 5. Funcionário pode complementar um chamado próprio aberto; atendente só
+-- Funcionário pode complementar um chamado próprio aberto; atendente só
 -- responde ao chamado que assumiu; admin pode intervir em qualquer chamado aberto.
 create or replace function public.post_service_request_message(
     p_request_id uuid,
@@ -227,7 +225,7 @@ begin
 end;
 $$;
 
--- 6. Salvar resumo da conversa gerado pela IA, apenas para o atendente responsável ou admin.
+-- Salvar resumo da conversa gerado pela IA, apenas para o atendente responsável ou admin.
 create or replace function public.save_service_request_summary(
     p_request_id uuid,
     p_summary text
@@ -278,7 +276,7 @@ begin
 end;
 $$;
 
--- 7. Encerramento autorizado do atendimento.
+-- Encerramento autorizado do atendimento.
 create or replace function public.close_service_request(p_request_id uuid)
 returns jsonb
 language plpgsql
@@ -326,7 +324,7 @@ begin
 end;
 $$;
 
--- 8. Somente estas funções podem modificar atribuição, mensagens, resumo e status.
+-- Somente estas funções podem modificar atribuição, mensagens, resumo e status.
 revoke all on function public.claim_service_request(uuid) from public, anon;
 revoke all on function public.post_service_request_message(uuid, text) from public, anon;
 revoke all on function public.save_service_request_summary(uuid, text) from public, anon;
@@ -335,6 +333,3 @@ grant execute on function public.claim_service_request(uuid) to authenticated;
 grant execute on function public.post_service_request_message(uuid, text) to authenticated;
 grant execute on function public.save_service_request_summary(uuid, text) to authenticated;
 grant execute on function public.close_service_request(uuid) to authenticated;
-
--- Não há política/grant de UPDATE/DELETE direto para usuários autenticados.
--- A equipe altera o estado apenas pelas funções acima, que verificam o perfil e a atribuição.

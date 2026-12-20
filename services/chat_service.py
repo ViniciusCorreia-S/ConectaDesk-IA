@@ -11,6 +11,20 @@ from repositories.knowledge_repository import (
 from services.gemini_service import DEFAULT_MODEL_ID, generate_answer
 
 
+SUPPORT_CHOICE_STATUSES = {
+    "encaminhar",
+    "fallback_base",
+    "erro_base",
+    "erro_api",
+    "incompleto",
+}
+
+
+def requires_support_choice(result: dict[str, Any]) -> bool:
+    """Indica quando o funcionário deve decidir se deseja ajuda humana."""
+    return str(result.get("status") or "") in SUPPORT_CHOICE_STATUSES
+
+
 def process_question(
     supabase_client: Any,
     question: str,
@@ -45,9 +59,9 @@ def process_question(
             "status": "encaminhar",
             "resposta": (
                 "Não encontrei uma orientação suficientemente relacionada na base de "
-                "conhecimento. Para evitar uma informação incorreta, esta dúvida precisa "
-                "ser tratada por um atendente humano. Sua solicitação será registrada "
-                "com um protocolo para acompanhamento."
+                "conhecimento. Para evitar uma informação incorreta, não vou inventar "
+                "uma resposta. Você pode escolher se deseja enviar esta pergunta para "
+                "a Equipe de Suporte."
             ),
             "fonte": None,
         }

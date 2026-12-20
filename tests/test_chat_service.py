@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from services.chat_service import process_question
+from services.chat_service import process_question, requires_support_choice
 from services.gemini_service import DEFAULT_MODEL_ID
 
 
@@ -39,7 +39,7 @@ class ChatServiceTests(unittest.TestCase):
         result = process_question(object(), "Política de estudos no exterior?", "fake-key")
 
         self.assertEqual(result["status"], "encaminhar")
-        self.assertIn("Sua solicitação será registrada", result["resposta"])
+        self.assertIn("Você pode escolher", result["resposta"])
         generate_mock.assert_not_called()
 
     @patch("services.chat_service.search_knowledge_base")
@@ -73,6 +73,16 @@ class ChatServiceTests(unittest.TestCase):
         self.assertEqual(result["status"], "fallback_base")
         self.assertEqual(result["resposta"], SAMPLE_ARTICLE["resposta"])
         self.assertIn("texto original", result["aviso"])
+
+    def test_support_choice_is_required_when_no_safe_answer_is_available(self):
+        for status in ("encaminhar", "fallback_base", "erro_base", "erro_api", "incompleto"):
+            with self.subTest(status=status):
+                self.assertTrue(requires_support_choice({"status": status}))
+
+    def test_support_choice_is_not_required_for_normal_or_clarification_results(self):
+        for status in ("respondido", "esclarecer", "entrada_invalida"):
+            with self.subTest(status=status):
+                self.assertFalse(requires_support_choice({"status": status}))
 
     @patch("services.chat_service.search_knowledge_base")
     def test_invalid_input_does_not_query_database(self, search_mock):

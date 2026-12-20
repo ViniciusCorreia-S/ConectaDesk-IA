@@ -286,3 +286,8 @@ Os nomes abaixo são usados na interface para facilitar a compreensão por funci
 | Concluir solicitação | Encerrar o atendimento, preservando o histórico |
 
 Os valores internos de `role` (`user`, `attendant`, `admin`) e `status` (por exemplo, `encaminhar`, `em_atendimento`, `aguardando_usuario` e `encerrado`) não foram renomeados. Somente os textos apresentados na interface foram ajustados.
+
+
+## Etapa 3.8 — Escolha antes do encaminhamento
+
+Quando a IA não encontra orientação suficiente ou não consegue concluir uma resposta, o funcionário agora decide se deseja enviar a solicitação à Equipe de Suporte. As decisões ficam no Histórico. Antes de testar, execute `database/support_choice_migration.sql` no Supabase. Consulte `docs/ETAPA_3_8_ESCOLHA_ENCAMINHAMENTO.md`.

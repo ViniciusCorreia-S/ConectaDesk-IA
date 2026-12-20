@@ -106,6 +106,21 @@ class ServiceRequestRepositoryTests(unittest.TestCase):
             client.query.insert_payload["departamento"], "Tecnologia da Informação"
         )
 
+    def test_can_create_request_waiting_for_user_decision(self):
+        client = FakeSupabaseClient()
+        saved = create_service_request(
+            client,
+            "user-123",
+            "Pergunta sem resposta",
+            {"status": "encaminhar", "resposta": "Não encontrei orientação."},
+            status_override="aguardando_confirmacao",
+        )
+
+        self.assertEqual(saved["status"], "aguardando_confirmacao")
+        self.assertEqual(
+            client.query.insert_payload["status"], "aguardando_confirmacao"
+        )
+
     def test_creates_request_without_article_for_human_referral(self):
         client = FakeSupabaseClient()
         result = {

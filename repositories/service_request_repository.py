@@ -25,6 +25,8 @@ ALLOWED_STATUSES = {
     "em_atendimento",
     "aguardando_usuario",
     "encerrado",
+    "aguardando_confirmacao",
+    "nao_encaminhado",
 }
 
 
@@ -46,6 +48,8 @@ def create_service_request(
     user_id: str,
     question: str,
     result: dict[str, Any],
+    *,
+    status_override: str | None = None,
 ) -> dict[str, Any]:
     """Registra a pergunta; o protocolo e o nome do solicitante são definidos no banco."""
     if client is None:
@@ -57,7 +61,7 @@ def create_service_request(
     if not isinstance(result, dict):
         raise ServiceRequestRepositoryError("Não foi possível processar esta solicitação.")
 
-    status = str(result.get("status") or "erro_api").strip()
+    status = str(status_override or result.get("status") or "erro_api").strip()
     if status not in ALLOWED_STATUSES:
         raise ServiceRequestRepositoryError("A situação desta solicitação não foi reconhecida.")
 
@@ -239,4 +243,29 @@ def close_service_request(client: Any, request_id: str) -> dict[str, Any]:
     except Exception as error:
         raise ServiceRequestRepositoryError(
             "Não foi possível concluir a solicitação. Verifique a responsabilidade e a situação atual."
+        ) from error
+
+
+def decide_service_request_support(
+    client: Any,
+    request_id: str,
+    send_to_support: bool,
+) -> dict[str, Any]:
+    """Registra a decisão do proprietário de enviar ou não a solicitação ao suporte."""
+    if client is None or not str(request_id or "").strip():
+        raise ServiceRequestRepositoryError("Não foi possível identificar a solicitação.")
+    if not isinstance(send_to_support, bool):
+        raise ServiceRequestRepositoryError("Escolha uma opção válida para a solicitação.")
+    try:
+        response = client.rpc(
+            "decide_service_request_support",
+            {
+                "p_request_id": str(request_id).strip(),
+                "p_send_to_support": send_to_support,
+            },
+        ).execute()
+        return _rpc_row(response)
+    except Exception as error:
+        raise ServiceRequestRepositoryError(
+            "Não foi possível registrar sua escolha. Atualize o Histórico e tente novamente."
         ) from error

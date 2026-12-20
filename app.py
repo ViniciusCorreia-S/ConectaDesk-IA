@@ -8,12 +8,13 @@ import os
 
 import streamlit as st
 
-from services.chat_service import process_question
+from services.chat_service import process_question, requires_support_choice
 from repositories.service_request_repository import (
     ServiceRequestRepositoryError,
     claim_service_request,
     close_service_request,
     create_service_request,
+    decide_service_request_support,
     list_service_request_messages,
     list_support_requests,
     list_user_service_requests,
@@ -328,6 +329,8 @@ def _status_label(status: str) -> str:
         "respondido": "Respondido pela IA",
         "fallback_base": "Resposta baseada no artigo cadastrado",
         "encaminhar": "Aguardando a Equipe de Suporte",
+        "aguardando_confirmacao": "Aguardando sua decisão",
+        "nao_encaminhado": "Não enviado ao suporte",
         "esclarecer": "Aguardando mais informações",
         "erro_base": "Não foi possível consultar as orientações",
         "erro_api": "IA indisponível no momento",
@@ -366,6 +369,48 @@ def _show_request_messages(client, request_id: str) -> None:
                 st.caption(_format_request_datetime(item["created_at"]))
 
 
+
+def _apply_support_choice_to_chat(request_id: str, new_status: str) -> None:
+    """Atualiza a mensagem correspondente após a decisão ser confirmada no banco."""
+    for item in st.session_state.get("chat_messages", []):
+        if str(item.get("request_id") or "") == str(request_id):
+            item["status"] = new_status
+            item["requires_support_choice"] = False
+            item["support_choice_status"] = new_status
+
+
+def _render_support_choice(client, request_id: str, *, key_prefix: str) -> None:
+    """Apresenta a escolha e persiste a decisão pela função segura do Supabase."""
+    st.info("Você gostaria de enviar esta solicitação para a Equipe de Suporte?")
+    yes_col, no_col = st.columns(2)
+    with yes_col:
+        send = st.button(
+            "Sim, enviar para o suporte",
+            key=f"{key_prefix}_yes_{request_id}",
+            use_container_width=True,
+            type="primary",
+        )
+    with no_col:
+        decline = st.button(
+            "Não, obrigado",
+            key=f"{key_prefix}_no_{request_id}",
+            use_container_width=True,
+        )
+
+    if send or decline:
+        try:
+            saved = decide_service_request_support(client, request_id, send)
+            new_status = str(saved.get("status") or ("encaminhar" if send else "nao_encaminhado"))
+            _apply_support_choice_to_chat(request_id, new_status)
+            if send:
+                st.success("Sua solicitação foi enviada para a Equipe de Suporte.")
+            else:
+                st.success("Tudo certo. Sua pergunta não foi enviada ao suporte.")
+            st.rerun()
+        except ServiceRequestRepositoryError as error:
+            st.error(str(error))
+
+
 def show_service_history(client, user_id: str) -> None:
     st.subheader("Histórico")
     st.caption("Consulte suas solicitações, acompanhe as respostas e continue a conversa quando necessário.")
@@ -400,6 +445,10 @@ def show_service_history(client, user_id: str) -> None:
                 if item.get("fonte"):
                     source_label += f" · {item['fonte']}"
                 st.caption(f"Orientação baseada em: {source_label}")
+
+            if status == "aguardando_confirmacao":
+                st.warning("Sua pergunta ainda não foi enviada à Equipe de Suporte.")
+                _render_support_choice(client, str(item.get("id") or ""), key_prefix="history_choice")
 
             st.divider()
             st.markdown("**Conversa com a Equipe de Suporte**")
@@ -608,23 +657,34 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 model_id=gemini_model or DEFAULT_GEMINI_MODEL,
             )
 
-        # O atendimento é salvo independentemente de a IA responder ou encaminhar.
-        # A falha no registro não impede a exibição da orientação ao funcionário.
+        # Perguntas sem orientação segura aguardam a escolha do funcionário.
+        # Os demais resultados continuam sendo registrados com seu status normal.
+        processing_status = str(result.get("status") or "")
+        needs_support_choice = requires_support_choice(result)
+        stored_status = "aguardando_confirmacao" if needs_support_choice else None
+        if needs_support_choice:
+            result["processing_status"] = processing_status
         try:
             saved_request = create_service_request(
                 client,
                 profile_id,
                 question,
                 result,
+                status_override=stored_status,
             )
             result["protocolo"] = saved_request.get("protocolo")
+            result["request_id"] = saved_request.get("id")
             result["created_at"] = saved_request.get("created_at")
             result["registro_salvo"] = True
+            result["requires_support_choice"] = needs_support_choice
+            if needs_support_choice:
+                result["status"] = "aguardando_confirmacao"
         except ServiceRequestRepositoryError:
             result["registro_salvo"] = False
+            result["requires_support_choice"] = False
             result["registro_aviso"] = (
                 "A resposta foi preparada, mas não foi possível salvar sua solicitação. "
-                "Tente atualizar a página ou procure o suporte."
+                "Tente novamente antes de pedir ajuda à Equipe de Suporte."
             )
 
         st.session_state["chat_messages"].append(
@@ -636,6 +696,9 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 "fonte": result.get("fonte"),
                 "sugestoes": result.get("sugestoes", []),
                 "protocolo": result.get("protocolo"),
+                "request_id": result.get("request_id"),
+                "requires_support_choice": result.get("requires_support_choice", False),
+                "processing_status": result.get("processing_status", ""),
                 "registro_salvo": result.get("registro_salvo", False),
                 "registro_aviso": result.get("registro_aviso", ""),
             }
@@ -648,8 +711,22 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 status = message.get("status")
                 if status == "fallback_base":
                     st.warning(message.get("aviso") or "Orientação apresentada diretamente a partir do artigo cadastrado.")
+                elif status == "aguardando_confirmacao":
+                    original_status = message.get("processing_status")
+                    if original_status == "fallback_base":
+                        st.warning(message.get("aviso") or "A orientação foi apresentada diretamente a partir do artigo cadastrado.")
+                    elif original_status in {"erro_base", "erro_api", "incompleto"}:
+                        st.warning("Não foi possível concluir a resposta automática. Você pode pedir ajuda à Equipe de Suporte.")
+                    request_id = str(message.get("request_id") or "")
+                    if message.get("requires_support_choice") and request_id:
+                        _render_support_choice(client, request_id, key_prefix="chat_choice")
                 elif status == "encaminhar":
-                    st.info("Não encontramos uma orientação adequada. Sua solicitação foi registrada para a Equipe de Suporte.")
+                    if message.get("registro_salvo"):
+                        st.success("Sua solicitação foi enviada para a Equipe de Suporte.")
+                    else:
+                        st.error("Não foi possível registrar sua solicitação para a Equipe de Suporte.")
+                elif status == "nao_encaminhado":
+                    st.caption("Sua pergunta não foi enviada à Equipe de Suporte.")
                 elif status == "esclarecer":
                     suggestions = message.get("sugestoes") or []
                     if suggestions:

@@ -121,6 +121,27 @@ class ServiceRequestRepositoryTests(unittest.TestCase):
             client.query.insert_payload["status"], "aguardando_confirmacao"
         )
 
+    def test_persists_original_processing_status_separately_from_user_decision(self):
+        client = FakeSupabaseClient()
+        saved = create_service_request(
+            client,
+            "user-123",
+            "Pergunta não respondida pela base",
+            {
+                "status": "encaminhar",
+                "processing_status": "encaminhar",
+                "resposta": "Não encontrei orientação suficiente.",
+            },
+            status_override="aguardando_confirmacao",
+        )
+        self.assertEqual(saved["status"], "aguardando_confirmacao")
+        self.assertEqual(client.query.insert_payload["processing_status"], "encaminhar")
+
+    def test_defaults_processing_status_to_original_result_status(self):
+        client = FakeSupabaseClient()
+        create_service_request(client, "user-123", "Pergunta respondida", SAMPLE_RESULT)
+        self.assertEqual(client.query.insert_payload["processing_status"], "respondido")
+
     def test_creates_request_without_article_for_human_referral(self):
         client = FakeSupabaseClient()
         result = {

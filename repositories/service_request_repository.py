@@ -7,7 +7,7 @@ from typing import Any
 
 REQUEST_COLUMNS = (
     "id, protocolo, user_id, solicitante_nome, pergunta, resposta, status, departamento, "
-    "artigo_id, fonte, assigned_to, assigned_at, resumo_atendimento, closed_at, "
+    "artigo_id, fonte, processing_status, assigned_to, assigned_at, resumo_atendimento, closed_at, "
     "closed_by, created_at, updated_at"
 )
 MESSAGE_COLUMNS = "id, request_id, sender_id, sender_role, message, created_at"
@@ -64,6 +64,9 @@ def create_service_request(
     status = str(status_override or result.get("status") or "erro_api").strip()
     if status not in ALLOWED_STATUSES:
         raise ServiceRequestRepositoryError("A situação desta solicitação não foi reconhecida.")
+    processing_status = str(result.get("processing_status") or result.get("status") or status).strip()
+    if processing_status not in ALLOWED_STATUSES:
+        raise ServiceRequestRepositoryError("O resultado original do processamento não foi reconhecido.")
 
     source = result.get("fonte") if isinstance(result.get("fonte"), dict) else {}
     payload = {
@@ -71,6 +74,7 @@ def create_service_request(
         "pergunta": question.strip(),
         "resposta": str(result.get("resposta") or "").strip(),
         "status": status,
+        "processing_status": processing_status,
         "departamento": str(source.get("departamento") or "").strip() or None,
         "artigo_id": str(source.get("id") or "").strip() or None,
         "fonte": str(source.get("fonte") or "").strip() or None,

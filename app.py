@@ -14,6 +14,12 @@ from repositories.admin_dashboard_repository import (
     load_admin_dashboard_data,
 )
 from services.admin_dashboard_service import build_admin_dashboard_metrics
+from repositories.knowledge_gap_repository import (
+    KnowledgeGapRepositoryError,
+    load_knowledge_gap_data,
+    save_knowledge_gap_review,
+)
+from services.knowledge_gap_service import build_knowledge_gap_suggestions
 from repositories.service_request_repository import (
     ServiceRequestRepositoryError,
     claim_service_request,
@@ -579,6 +585,142 @@ def show_admin_dashboard(client, profile: dict) -> None:
     else:
         st.caption("Nenhuma atividade registrada no período selecionado.")
 
+    show_knowledge_gaps(client, profile)
+
+
+def _knowledge_gap_status_label(status: str) -> str:
+    labels = {
+        "pendente": "Pendente de análise",
+        "em_analise": "Em análise",
+        "artigo_cadastrado": "Artigo já cadastrado",
+        "descartada": "Descartada",
+    }
+    return labels.get(status, "Pendente de análise")
+
+
+def show_knowledge_gaps(client, profile: dict) -> None:
+    """Exibe sugestões de lacunas somente no painel administrativo."""
+    st.divider()
+    st.subheader("Lacunas de conhecimento")
+    st.caption(
+        "Perguntas que não encontraram um artigo adequado são agrupadas por semelhança textual. "
+        "A análise considera o histórico completo e consulta novamente os artigos ativos."
+    )
+
+    try:
+        gap_data = load_knowledge_gap_data(
+            client,
+            role=str(profile.get("role") or ""),
+        )
+        suggestions = build_knowledge_gap_suggestions(
+            gap_data.get("candidates", []),
+            gap_data.get("reviews", []),
+            gap_data.get("articles", []),
+        )
+    except KnowledgeGapRepositoryError as error:
+        st.warning(
+            "Não foi possível carregar as lacunas de conhecimento. "
+            "Confira se a migração da Etapa 3.11 foi executada no Supabase."
+        )
+        st.caption(str(error))
+        return
+
+    if not suggestions:
+        st.success("Nenhuma lacuna de conhecimento pendente foi identificada no histórico analisado.")
+        return
+
+    pending_count = sum(item["status"] == "pendente" for item in suggestions)
+    recurring_count = sum(item["occurrences"] >= 2 for item in suggestions)
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Grupos identificados", len(suggestions))
+    metric_cols[1].metric("Dúvidas recorrentes", recurring_count)
+    metric_cols[2].metric("Pendentes de análise", pending_count)
+
+    filter_col, refresh_col = st.columns([3, 1], vertical_alignment="bottom")
+    with filter_col:
+        gap_filter = st.selectbox(
+            "Filtrar sugestões",
+            ["Todas", "Somente recorrentes", "Pendentes de análise", "Em análise", "Artigo já cadastrado", "Descartadas"],
+            key="knowledge_gap_filter",
+        )
+    with refresh_col:
+        if st.button("Atualizar lacunas", key="refresh_knowledge_gaps", use_container_width=True):
+            st.rerun()
+
+    status_filter_map = {
+        "Pendentes de análise": "pendente",
+        "Em análise": "em_analise",
+        "Artigo já cadastrado": "artigo_cadastrado",
+        "Descartadas": "descartada",
+    }
+    visible_suggestions = suggestions
+    if gap_filter == "Somente recorrentes":
+        visible_suggestions = [item for item in suggestions if item["occurrences"] >= 2]
+    elif gap_filter in status_filter_map:
+        expected_status = status_filter_map[gap_filter]
+        visible_suggestions = [item for item in suggestions if item["status"] == expected_status]
+
+    if not visible_suggestions:
+        st.info("Nenhuma sugestão corresponde ao filtro selecionado.")
+        return
+
+    profile_id = str(profile.get("id") or "")
+    for item in visible_suggestions:
+        departments = ", ".join(item.get("departments") or []) or "Não identificado"
+        title = (
+            f"{item['recurrence_label']} · {item['occurrences']} ocorrência(s) · "
+            f"{departments}"
+        )
+        with st.expander(title):
+            st.markdown("**Pergunta de referência**")
+            st.write(item.get("canonical_question") or "Pergunta não disponível.")
+            examples = item.get("examples") or []
+            if examples:
+                st.markdown("**Exemplos de perguntas semelhantes**")
+                for example in examples:
+                    st.write(f"• {example}")
+            st.caption(
+                f"Primeira ocorrência: {_format_request_datetime(item.get('first_seen') or '')} · "
+                f"Última ocorrência: {_format_request_datetime(item.get('last_seen') or '')}"
+            )
+            st.caption("A identificação é textual; perguntas semelhantes podem exigir conferência humana.")
+
+            current_status = item.get("status") or "pendente"
+            choices = ["pendente", "em_analise", "artigo_cadastrado", "descartada"]
+            if current_status not in choices:
+                current_status = "pendente"
+            with st.form(f"knowledge_gap_review_{item['group_key']}"):
+                selected_status = st.selectbox(
+                    "Situação da revisão",
+                    choices,
+                    index=choices.index(current_status),
+                    format_func=_knowledge_gap_status_label,
+                    key=f"knowledge_gap_status_{item['group_key']}",
+                )
+                admin_note = st.text_area(
+                    "Observação administrativa (opcional)",
+                    value=item.get("admin_note") or "",
+                    max_chars=1000,
+                    key=f"knowledge_gap_note_{item['group_key']}",
+                    placeholder="Registre o que precisa ser verificado ou a decisão tomada...",
+                )
+                submitted = st.form_submit_button("Salvar revisão", use_container_width=True)
+            if submitted:
+                try:
+                    save_knowledge_gap_review(
+                        client,
+                        role=str(profile.get("role") or ""),
+                        admin_id=profile_id,
+                        group_key=item["group_key"],
+                        canonical_question=item["canonical_question"],
+                        status=selected_status,
+                        admin_note=admin_note,
+                    )
+                    st.success("Revisão registrada.")
+                    st.rerun()
+                except KnowledgeGapRepositoryError as error:
+                    st.error(str(error))
+
 
 def show_service_history(client, user_id: str) -> None:
     st.subheader("Histórico")
@@ -890,10 +1032,11 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         # Perguntas sem orientação segura aguardam a escolha do funcionário.
         # Os demais resultados continuam sendo registrados com seu status normal.
         processing_status = str(result.get("status") or "")
+        # Preserva o resultado original da recuperação, mesmo quando o usuário
+        # escolhe depois não enviar a solicitação ao suporte.
+        result["processing_status"] = processing_status
         needs_support_choice = requires_support_choice(result)
         stored_status = "aguardando_confirmacao" if needs_support_choice else None
-        if needs_support_choice:
-            result["processing_status"] = processing_status
         try:
             saved_request = create_service_request(
                 client,

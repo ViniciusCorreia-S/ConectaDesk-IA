@@ -19,6 +19,13 @@ from repositories.knowledge_gap_repository import (
     load_knowledge_gap_data,
     save_knowledge_gap_review,
 )
+from repositories.knowledge_admin_repository import (
+    KnowledgeAdminRepositoryError,
+    create_knowledge_article,
+    list_admin_knowledge_articles,
+    update_knowledge_article,
+)
+from services.knowledge_admin_service import DEPARTMENTS
 from services.knowledge_gap_service import build_knowledge_gap_suggestions
 from repositories.service_request_repository import (
     ServiceRequestRepositoryError,
@@ -442,12 +449,29 @@ def _dashboard_period_start(period_label: str):
 
 
 def show_admin_dashboard(client, profile: dict) -> None:
-    """Exibe indicadores administrativos usando dados reais protegidos por RLS."""
+    """Área administrativa com indicadores, lacunas e gestão de artigos."""
     st.subheader("Visão Geral")
     st.caption(
-        "Acompanhe o volume de solicitações, a atuação da IA, a Equipe de Suporte "
-        "e a satisfação dos funcionários."
+        "Acompanhe os atendimentos, revise lacunas e mantenha os artigos e orientações atualizados."
     )
+    admin_sections = ["Indicadores", "Lacunas de conhecimento", "Artigos e Orientações"]
+    requested_section = st.session_state.pop("requested_admin_section", None)
+    if requested_section in admin_sections:
+        # Define a seção antes de criar o widget de rádio nesta execução.
+        st.session_state["admin_section"] = requested_section
+    admin_section = st.radio(
+        "Área administrativa",
+        admin_sections,
+        horizontal=True,
+        key="admin_section",
+        label_visibility="collapsed",
+    )
+    if admin_section == "Lacunas de conhecimento":
+        show_knowledge_gaps(client, profile)
+        return
+    if admin_section == "Artigos e Orientações":
+        show_knowledge_articles(client, profile)
+        return
 
     filter_col, refresh_col = st.columns([3, 1], vertical_alignment="bottom")
     with filter_col:
@@ -585,8 +609,6 @@ def show_admin_dashboard(client, profile: dict) -> None:
     else:
         st.caption("Nenhuma atividade registrada no período selecionado.")
 
-    show_knowledge_gaps(client, profile)
-
 
 def _knowledge_gap_status_label(status: str) -> str:
     labels = {
@@ -719,6 +741,242 @@ def show_knowledge_gaps(client, profile: dict) -> None:
                     st.success("Revisão registrada.")
                     st.rerun()
                 except KnowledgeGapRepositoryError as error:
+                    st.error(str(error))
+
+            if st.button(
+                "Criar artigo a partir desta sugestão",
+                key=f"create_article_from_gap_{item['group_key']}",
+                use_container_width=True,
+            ):
+                suggested_departments = item.get("departments") or []
+                preferred_department = next(
+                    (name for name in suggested_departments if name in DEPARTMENTS),
+                    DEPARTMENTS[0],
+                )
+                st.session_state["knowledge_article_prefill"] = {
+                    "departamento": preferred_department,
+                    "pergunta_exemplo": item.get("canonical_question") or "",
+                    "group_key": item.get("group_key"),
+                    "canonical_question": item.get("canonical_question") or "",
+                    "admin_note": item.get("admin_note") or "",
+                }
+                st.session_state["requested_admin_section"] = "Artigos e Orientações"
+                st.rerun()
+
+
+def show_knowledge_articles(client, profile: dict) -> None:
+    """Permite ao administrador cadastrar, editar, ativar e desativar artigos."""
+    st.subheader("Artigos e Orientações")
+    st.caption(
+        "Gerencie os procedimentos utilizados pelo Chat. Somente artigos ativos são consultados pela IA. "
+        "A desativação preserva o artigo e o histórico dos atendimentos."
+    )
+    role = str(profile.get("role") or "")
+    admin_id = str(profile.get("id") or "")
+    if role != "admin":
+        st.error("Somente administradores podem gerenciar artigos e orientações.")
+        return
+
+    prefill = st.session_state.get("knowledge_article_prefill") or {}
+    form_version = int(st.session_state.get("knowledge_article_form_version", 0))
+    form_suffix = str(form_version)
+    with st.expander("Cadastrar novo artigo", expanded=bool(prefill)):
+        if prefill:
+            st.info(
+                "A pergunta de exemplo foi preenchida a partir de uma lacuna identificada. "
+                "Revise todos os campos e confirme a fonte antes de cadastrar."
+            )
+        with st.form(f"create_knowledge_article_form_{form_suffix}"):
+            department_default = prefill.get("departamento")
+            department_index = DEPARTMENTS.index(department_default) if department_default in DEPARTMENTS else 0
+            new_department = st.selectbox(
+                "Departamento",
+                DEPARTMENTS,
+                index=department_index,
+                key=f"new_article_department_{form_suffix}",
+            )
+            new_subject = st.text_input(
+                "Assunto",
+                value=str(prefill.get("assunto") or ""),
+                max_chars=160,
+                key=f"new_article_subject_{form_suffix}",
+                placeholder="Ex.: Inclusão de dependentes no plano de saúde",
+            )
+            new_keywords = st.text_input(
+                "Palavras-chave (separe por ponto e vírgula)",
+                max_chars=500,
+                key=f"new_article_keywords_{form_suffix}",
+                placeholder="Ex.: dependente; plano de saúde; inclusão; benefício",
+            )
+            new_example = st.text_area(
+                "Pergunta de exemplo",
+                value=str(prefill.get("pergunta_exemplo") or ""),
+                max_chars=500,
+                key=f"new_article_example_{form_suffix}",
+            )
+            new_answer = st.text_area(
+                "Resposta / procedimento aprovado",
+                max_chars=10000,
+                height=180,
+                key=f"new_article_answer_{form_suffix}",
+                placeholder="Insira somente orientações verificadas e aprovadas pela área responsável.",
+            )
+            new_source = st.text_input(
+                "Fonte documental",
+                max_chars=250,
+                key=f"new_article_source_{form_suffix}",
+                placeholder="Ex.: Manual de Recursos Humanos, versão e data",
+            )
+            create_submitted = st.form_submit_button(
+                "Cadastrar artigo", type="primary", use_container_width=True
+            )
+        if create_submitted:
+            try:
+                created = create_knowledge_article(
+                    client,
+                    role=role,
+                    article_data={
+                        "departamento": new_department,
+                        "assunto": new_subject,
+                        "palavras_chave": new_keywords,
+                        "pergunta_exemplo": new_example,
+                        "resposta": new_answer,
+                        "fonte": new_source,
+                        "ativo": True,
+                    },
+                )
+                article_id = str(created.get("id") or "")
+                linked_gap = False
+                if prefill.get("group_key") and prefill.get("canonical_question"):
+                    try:
+                        previous_note = str(prefill.get("admin_note") or "").strip()
+                        completion_note = f"Artigo {article_id} cadastrado e ativado."
+                        combined_note = "\n".join(
+                            part for part in (previous_note, completion_note) if part
+                        )[:1000]
+                        save_knowledge_gap_review(
+                            client,
+                            role=role,
+                            admin_id=admin_id,
+                            group_key=str(prefill["group_key"]),
+                            canonical_question=str(prefill["canonical_question"]),
+                            status="artigo_cadastrado",
+                            admin_note=combined_note,
+                        )
+                        linked_gap = True
+                    except KnowledgeGapRepositoryError:
+                        linked_gap = False
+                st.session_state.pop("knowledge_article_prefill", None)
+                st.session_state["knowledge_article_form_version"] = form_version + 1
+                st.success(f"Artigo {article_id} cadastrado e ativado.")
+                if linked_gap:
+                    st.info("A lacuna de conhecimento relacionada foi marcada como artigo cadastrado.")
+                elif prefill.get("group_key"):
+                    st.warning(
+                        "O artigo foi cadastrado, mas não foi possível atualizar a revisão da lacuna. "
+                        "Você poderá marcar essa revisão manualmente."
+                    )
+                st.rerun()
+            except KnowledgeAdminRepositoryError as error:
+                st.error(str(error))
+
+    search_col, department_col, status_col = st.columns([2, 1, 1])
+    with search_col:
+        article_search = st.text_input(
+            "Pesquisar artigos", key="knowledge_article_search",
+            placeholder="ID, assunto, palavra-chave ou pergunta...",
+        )
+    with department_col:
+        article_department = st.selectbox(
+            "Departamento", ["Todos", *DEPARTMENTS], key="knowledge_article_department"
+        )
+    with status_col:
+        article_status = st.selectbox(
+            "Situação", ["Todos", "Ativos", "Inativos"], key="knowledge_article_status"
+        )
+
+    try:
+        articles = list_admin_knowledge_articles(
+            client,
+            role=role,
+            search=article_search,
+            department=article_department,
+            active_filter=article_status,
+        )
+    except KnowledgeAdminRepositoryError as error:
+        st.error(str(error))
+        st.caption("Confira a migração da Etapa 3.12 e as permissões administrativas no Supabase.")
+        return
+
+    active_count = sum(article.get("ativo") is True for article in articles)
+    inactive_count = len(articles) - active_count
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Artigos encontrados", len(articles))
+    metric_cols[1].metric("Ativos", active_count)
+    metric_cols[2].metric("Inativos", inactive_count)
+    if not articles:
+        st.info("Nenhum artigo corresponde aos filtros selecionados.")
+        return
+
+    for article in articles:
+        article_id = str(article.get("id") or "")
+        article_active = article.get("ativo") is True
+        label = "Ativo" if article_active else "Inativo"
+        with st.expander(f"{article_id} · {article.get('assunto') or 'Sem assunto'} · {label}"):
+            with st.form(f"edit_knowledge_article_{article_id}"):
+                current_department = article.get("departamento")
+                department_index = DEPARTMENTS.index(current_department) if current_department in DEPARTMENTS else 0
+                edit_department = st.selectbox(
+                    "Departamento", DEPARTMENTS, index=department_index,
+                    key=f"edit_department_{article_id}",
+                )
+                edit_subject = st.text_input(
+                    "Assunto", value=str(article.get("assunto") or ""), max_chars=160,
+                    key=f"edit_subject_{article_id}",
+                )
+                edit_keywords = st.text_input(
+                    "Palavras-chave", value=str(article.get("palavras_chave") or ""), max_chars=500,
+                    key=f"edit_keywords_{article_id}",
+                )
+                edit_example = st.text_area(
+                    "Pergunta de exemplo", value=str(article.get("pergunta_exemplo") or ""), max_chars=500,
+                    key=f"edit_example_{article_id}",
+                )
+                edit_answer = st.text_area(
+                    "Resposta / procedimento", value=str(article.get("resposta") or ""), max_chars=10000,
+                    height=160, key=f"edit_answer_{article_id}",
+                )
+                edit_source = st.text_input(
+                    "Fonte documental", value=str(article.get("fonte") or ""), max_chars=250,
+                    key=f"edit_source_{article_id}",
+                )
+                edit_active = st.checkbox(
+                    "Artigo ativo (disponível para consulta no Chat)", value=article_active,
+                    key=f"edit_active_{article_id}",
+                )
+                edit_submitted = st.form_submit_button(
+                    "Salvar alterações", use_container_width=True
+                )
+            st.caption("O identificador é permanente. Artigos inativos permanecem no histórico, mas não são usados pelo Chat.")
+            if edit_submitted:
+                try:
+                    update_knowledge_article(
+                        client,
+                        role=role,
+                        article_id=article_id,
+                        article_data={
+                            "departamento": edit_department,
+                            "assunto": edit_subject,
+                            "palavras_chave": edit_keywords,
+                            "pergunta_exemplo": edit_example,
+                            "resposta": edit_answer,
+                            "fonte": edit_source,
+                            "ativo": edit_active,
+                        },
+                    )
+                    st.success(f"Artigo {article_id} atualizado.")
+                    st.rerun()
+                except KnowledgeAdminRepositoryError as error:
                     st.error(str(error))
 
 

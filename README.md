@@ -317,3 +317,13 @@ Somente o perfil `admin` pode consultar e revisar as sugestões. A análise não
 Para habilitar a funcionalidade, execute uma única vez `database/knowledge_gaps_migration.sql` no SQL Editor do Supabase após as etapas 3.6 a 3.10. A migração adiciona `processing_status` a `service_requests` e cria `knowledge_gap_reviews`, com RLS exclusiva para administradores. Para registros antigos, somente os que já possuíam `status = 'encaminhar'` recebem preenchimento retroativo; outros estados antigos não são inferidos, pois poderiam representar falhas ou contingências.
 
 A análise percorre até 20.000 solicitações, com paginação. O agrupamento é lexical (Jaccard e equivalências simples), não semântico; por isso, o administrador deve conferir as perguntas antes de decidir se um novo artigo é necessário.
+
+## 9. Gestão de Artigos e Orientações — Etapa 3.12
+
+O perfil `admin` possui a seção **Artigos e Orientações**, com cadastro, pesquisa, edição, ativação e desativação de procedimentos. Os identificadores são gerados automaticamente por departamento (por exemplo, `RH004`, `TI004`, `FIN004` e `ADM004`). O ID não pode ser alterado após o cadastro.
+
+A aplicação não exclui artigos: a desativação preserva o registro e as referências de atendimentos anteriores. O Chat consulta somente artigos ativos. Uma sugestão de Lacunas de conhecimento pode preencher a pergunta de exemplo no formulário de novo artigo; depois do cadastro, a revisão relacionada é marcada como `artigo_cadastrado`.
+
+Execute uma única vez `database/knowledge_admin_migration.sql` no SQL Editor do Supabase. A migração cria a função de cadastro transacional, remove a política de exclusão e revoga o privilégio `DELETE` dos usuários autenticados. A área administrativa e as operações também são protegidas por verificações de perfil e RLS.
+
+Consulte `docs/ETAPA_3_12_GESTAO_ARTIGOS.md` para os detalhes e as verificações SQL.

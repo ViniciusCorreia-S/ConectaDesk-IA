@@ -9,6 +9,11 @@ import os
 import streamlit as st
 
 from services.chat_service import process_question, requires_support_choice
+from repositories.admin_dashboard_repository import (
+    AdminDashboardRepositoryError,
+    load_admin_dashboard_data,
+)
+from services.admin_dashboard_service import build_admin_dashboard_metrics
 from repositories.service_request_repository import (
     ServiceRequestRepositoryError,
     claim_service_request,
@@ -46,6 +51,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 CHAT_VIEW = "Chat"
 HISTORY_VIEW = "Histórico"
 SUPPORT_VIEW = "Central de Suporte"
+ADMIN_VIEW = "Visão Geral"
 EVALUATABLE_REQUEST_STATUSES = {"respondido", "fallback_base", "encerrado"}
 
 st.set_page_config(
@@ -414,6 +420,166 @@ def _render_support_choice(client, request_id: str, *, key_prefix: str) -> None:
             st.error(str(error))
 
 
+def _dashboard_period_start(period_label: str):
+    """Retorna o início do período no fuso horário da aplicação."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(ZoneInfo("America/Bahia"))
+    days_by_label = {
+        "Últimos 7 dias": 7,
+        "Últimos 30 dias": 30,
+        "Últimos 90 dias": 90,
+    }
+    days = days_by_label.get(period_label)
+    return now - timedelta(days=days) if days else None
+
+
+def show_admin_dashboard(client, profile: dict) -> None:
+    """Exibe indicadores administrativos usando dados reais protegidos por RLS."""
+    st.subheader("Visão Geral")
+    st.caption(
+        "Acompanhe o volume de solicitações, a atuação da IA, a Equipe de Suporte "
+        "e a satisfação dos funcionários."
+    )
+
+    filter_col, refresh_col = st.columns([3, 1], vertical_alignment="bottom")
+    with filter_col:
+        period_label = st.selectbox(
+            "Período de análise",
+            ["Últimos 7 dias", "Últimos 30 dias", "Últimos 90 dias", "Todo o período"],
+            index=1,
+            key="admin_dashboard_period",
+        )
+    with refresh_col:
+        if st.button("Atualizar", key="refresh_admin_dashboard", use_container_width=True):
+            st.rerun()
+
+    start_at = _dashboard_period_start(period_label)
+    with st.spinner("Consultando os indicadores no Supabase..."):
+        try:
+            data = load_admin_dashboard_data(
+                client,
+                str(profile.get("role") or ""),
+                start_at=start_at,
+            )
+        except AdminDashboardRepositoryError as error:
+            st.error(str(error))
+            return
+
+    group_by = "day" if period_label == "Últimos 7 dias" else (
+        "week" if period_label in {"Últimos 30 dias", "Últimos 90 dias"} else "month"
+    )
+    metrics = build_admin_dashboard_metrics(
+        data.get("requests", []),
+        data.get("feedback", []),
+        trend_group=group_by,
+    )
+
+    st.caption(
+        f"Período: {period_label.lower()}. Os indicadores consideram registros persistidos "
+        "e visíveis ao perfil administrador."
+    )
+    if metrics["total_requests"] == 0:
+        st.info("Ainda não há solicitações registradas no período selecionado.")
+    rating_value = (
+        f"{metrics['average_rating']:.2f} / 5"
+        if metrics["average_rating"] is not None
+        else "Sem avaliações"
+    )
+    rating_help = (
+        f"{metrics['rating_count']} avaliação(ões) no período selecionado."
+        if metrics["rating_count"]
+        else "Ainda não há avaliações no período selecionado."
+    )
+
+    kpi_cols = st.columns(4)
+    kpi_cols[0].metric("Total de solicitações", metrics["total_requests"])
+    kpi_cols[1].metric("Respostas concluídas pela IA", metrics["ai_responses"])
+    kpi_cols[2].metric("Orientações apresentadas do artigo", metrics["article_fallbacks"])
+    kpi_cols[3].metric("Enviadas ao suporte", metrics["support_requests"])
+
+    status_cols = st.columns(4)
+    status_cols[0].metric("Média das avaliações", rating_value, help=rating_help)
+    status_cols[1].metric("Aguardando suporte", metrics["waiting_support"])
+    status_cols[2].metric("Em atendimento", metrics["in_progress"])
+    status_cols[3].metric("Concluídas", metrics["completed"])
+    st.caption(
+        f"Aguardando decisão do funcionário: {metrics['waiting_choice']} · "
+        f"Não enviadas ao suporte: {metrics['not_forwarded']}"
+    )
+
+    st.divider()
+    left_col, right_col = st.columns(2)
+    with left_col:
+        st.markdown("**Solicitações por departamento**")
+        department_data = metrics["department_data"]
+        if department_data:
+            st.bar_chart(
+                {
+                    "Departamento": [row["Departamento"] for row in department_data],
+                    "Solicitações": [row["Solicitações"] for row in department_data],
+                },
+                x="Departamento",
+                y="Solicitações",
+                use_container_width=True,
+            )
+        else:
+            st.caption("Ainda não há dados por departamento para este período.")
+    with right_col:
+        st.markdown("**Evolução das solicitações**")
+        trend_data = metrics["trend_data"]
+        if trend_data:
+            st.line_chart(
+                {
+                    "Período": [row["Período"] for row in trend_data],
+                    "Solicitações": [row["Solicitações"] for row in trend_data],
+                },
+                x="Período",
+                y="Solicitações",
+                use_container_width=True,
+            )
+        else:
+            st.caption("Ainda não há movimentação para exibir neste período.")
+
+    st.divider()
+    st.markdown("**Avaliações dos funcionários**")
+    rating_data = [
+        {"Nota": f"{rating} estrela(s)", "Avaliações": count}
+        for rating, count in metrics["rating_distribution"].items()
+    ]
+    if metrics["rating_count"]:
+        st.bar_chart(
+            {
+                "Nota": [row["Nota"] for row in rating_data],
+                "Avaliações": [row["Avaliações"] for row in rating_data],
+            },
+            x="Nota",
+            y="Avaliações",
+            use_container_width=True,
+        )
+    else:
+        st.caption("Ainda não foram registradas avaliações no período selecionado.")
+
+    st.divider()
+    st.markdown("**Atividades recentes**")
+    recent_requests = metrics["recent_requests"]
+    if recent_requests:
+        recent_display = [
+            {
+                "Código": row["Código"],
+                "Departamento": row["Departamento"],
+                "Situação": _status_label(row["Status"]),
+                "Data": _format_request_datetime(row["Criado em"]),
+            }
+            for row in recent_requests
+        ]
+        st.dataframe(recent_display, use_container_width=True, hide_index=True)
+        st.caption("A tabela apresenta somente código, departamento, situação e data; não exibe perguntas ou dados pessoais.")
+    else:
+        st.caption("Nenhuma atividade registrada no período selecionado.")
+
+
 def show_service_history(client, user_id: str) -> None:
     st.subheader("Histórico")
     st.caption("Consulte suas solicitações, acompanhe as respostas e continue a conversa quando necessário.")
@@ -666,11 +832,12 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
 
     show_brand_title(compact=True)
     st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
-    available_views = (
-        [CHAT_VIEW, HISTORY_VIEW]
-        if role == "user"
-        else [CHAT_VIEW, SUPPORT_VIEW]
-    )
+    if role == "user":
+        available_views = [CHAT_VIEW, HISTORY_VIEW]
+    elif role == "admin":
+        available_views = [ADMIN_VIEW, CHAT_VIEW, SUPPORT_VIEW]
+    else:
+        available_views = [CHAT_VIEW, SUPPORT_VIEW]
     if st.session_state.get("home_view") not in available_views:
         st.session_state["home_view"] = available_views[0]
     selected_view = st.radio(
@@ -681,6 +848,9 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         label_visibility="collapsed",
     )
 
+    if selected_view == ADMIN_VIEW:
+        show_admin_dashboard(client, profile)
+        return
     if selected_view == HISTORY_VIEW:
         show_service_history(client, profile_id)
         return

@@ -167,7 +167,7 @@ usuário; edição e exclusão pelo administrador; e uma busca TF-IDF usando os 
 consultados no banco real.
 
 
-## 9. Chat — integração da Etapa 3.5
+## 9. Chat
 
 O chat autenticado segue este fluxo: valida a pergunta, consulta os artigos ativos no Supabase com a sessão atual, aplica a recuperação TF-IDF e, quando encontra um artigo com correspondência segura, envia a pergunta e o artigo ao Gemini. A resposta apresenta a referência do artigo usado.
 
@@ -180,7 +180,7 @@ Para configurar o Gemini, adicione `GEMINI_API_KEY` ao arquivo local `.streamlit
 Os testes automatizados simulam a resposta do Gemini e não consomem a cota da API. A validação real depende de uma chave válida e deve ser realizada pelo chat após o login.
 
 
-## 10. Códigos de atendimento e Histórico — Etapa 3.6
+## 10. Códigos de atendimento e Histórico
 
 Cada pergunta enviada pelo chat é registrada em `public.service_requests`. O código do atendimento (campo técnico `protocolo`) é gerado pelo PostgreSQL no formato `CD-AAAAMMDD-NNNNNN`. O registro preserva usuário, pergunta, resposta, status, departamento, artigo de origem, fonte e data/hora.
 
@@ -226,7 +226,7 @@ select
 
 Resultado esperado dos privilégios: `pode_consultar = true`, `pode_inserir = true`, `pode_atualizar = false` e `pode_excluir = false`. As políticas RLS ainda limitam quais linhas cada perfil pode consultar ou inserir.
 
-## Etapa 3.7 — Central de Suporte
+## Central de Suporte
 
 Esta etapa acrescenta a Central de Suporte, com a área `Solicitações Recebidas` e uma conversa vinculada ao Código do atendimento:
 
@@ -238,9 +238,9 @@ Esta etapa acrescenta a Central de Suporte, com a área `Solicitações Recebida
 - A pessoa responsável da Equipe de Suporte ou um administrador pode concluir a solicitação.
 - As mensagens e alterações de status usam funções PostgreSQL autorizadas; a aplicação não recebe permissão de atualização direta na tabela.
 
-### Atualização do Supabase para a Etapa 3.7
+### Atualização do Supabase
 
-1. Confirme que `database/service_requests_schema.sql` já foi executado (Etapa 3.6).
+1. Confirme que `database/service_requests_schema.sql` já foi executado.
 2. No SQL Editor do Supabase, execute todo o conteúdo de `database/human_support_schema.sql`.
 3. Confira se a tabela `service_request_messages`, as novas colunas de atribuição e as funções `claim_service_request`, `post_service_request_message`, `save_service_request_summary` e `close_service_request` foram criadas.
 4. Para testar a Central de Suporte, use uma segunda conta já confirmada e atribua a ela o papel técnico `attendant` pelo SQL Editor. Substitua o e-mail pelo da conta de teste:
@@ -294,6 +294,14 @@ Os nomes abaixo são usados na interface para facilitar a compreensão por funci
 Os valores internos de `role` (`user`, `attendant`, `admin`) e `status` (por exemplo, `encaminhar`, `em_atendimento`, `aguardando_usuario` e `encerrado`) não foram renomeados. Somente os textos apresentados na interface foram ajustados.
 
 
-## Etapa 3.8 — Escolha antes do encaminhamento
+## Escolha antes do encaminhamento
 
-Quando a IA não encontra orientação suficiente ou não consegue concluir uma resposta, o funcionário agora decide se deseja enviar a solicitação à Equipe de Suporte. As decisões ficam no Histórico. Antes de testar, execute `database/support_choice_migration.sql` no Supabase. Consulte `docs/ETAPA_3_8_ESCOLHA_ENCAMINHAMENTO.md`.
+Quando a IA não encontra orientação suficiente ou não consegue concluir uma resposta, o funcionário agora decide se deseja enviar a solicitação à Equipe de Suporte. As decisões ficam no Histórico. Antes de testar, execute `database/support_choice_migration.sql` no Supabase. Consulte `docs/ESCOLHA_ENCAMINHAMENTO.md`.
+
+## Painel administrativo
+
+O perfil `admin` possui a seção **Visão Geral**, com indicadores reais de solicitações, respostas concluídas pela IA, orientações apresentadas diretamente dos artigos, encaminhamentos à Equipe de Suporte, avaliações, distribuição por departamento e evolução no tempo. O painel oferece filtros de 7, 30 e 90 dias ou todo o período.
+
+Antes de usar a nova seção, execute `database/admin_dashboard_read_policy.sql` no SQL Editor do Supabase. Essa migração permite que administradores consultem todos os registros de solicitações para calcular os indicadores, mantendo funcionários limitados aos próprios registros e a Equipe de Suporte limitada às solicitações encaminhadas. A tabela de avaliações já possui política de leitura para administradores.
+
+Consulte `docs/PAINEL_ADMINISTRATIVO.md` para as definições de cada indicador, regras de acesso e limitações.

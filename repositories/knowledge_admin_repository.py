@@ -22,7 +22,7 @@ class KnowledgeAdminRepositoryError(RuntimeError):
 def _check_admin(role: str) -> None:
     if role != "admin":
         raise KnowledgeAdminRepositoryError(
-            "Somente administradores podem gerenciar artigos e orientações."
+            "Somente administradores podem gerenciar a Base de conhecimento."
         )
 
 

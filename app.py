@@ -64,7 +64,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 CHAT_VIEW = "Chat"
 HISTORY_VIEW = "Histórico"
 SUPPORT_VIEW = "Central de Suporte"
-ADMIN_VIEW = "Visão Geral"
+ADMIN_VIEW = "Dashboard"
 EVALUATABLE_REQUEST_STATUSES = {"respondido", "fallback_base", "encerrado"}
 
 st.set_page_config(
@@ -449,13 +449,23 @@ def _dashboard_period_start(period_label: str):
 
 
 def show_admin_dashboard(client, profile: dict) -> None:
-    """Área administrativa com indicadores, lacunas e gestão de artigos."""
-    st.subheader("Visão Geral")
+    """Área administrativa com métricas, dúvidas sem resposta e Base de conhecimento."""
+    st.subheader("Dashboard")
     st.caption(
-        "Acompanhe os atendimentos, revise lacunas e mantenha os artigos e orientações atualizados."
+        "Acompanhe os atendimentos, revise dúvidas sem resposta e mantenha a Base de conhecimento atualizada."
     )
-    admin_sections = ["Indicadores", "Lacunas de conhecimento", "Artigos e Orientações"]
+    admin_sections = ["Métricas", "Dúvidas sem resposta", "Base de conhecimento"]
+    # Mantém a navegação compatível com valores de sessão da nomenclatura anterior.
+    legacy_sections = {
+        "Indicadores": "Métricas",
+        "Lacunas de conhecimento": "Dúvidas sem resposta",
+        "Artigos e Orientações": "Base de conhecimento",
+    }
+    previous_section = st.session_state.get("admin_section")
+    if previous_section in legacy_sections:
+        st.session_state["admin_section"] = legacy_sections[previous_section]
     requested_section = st.session_state.pop("requested_admin_section", None)
+    requested_section = legacy_sections.get(requested_section, requested_section)
     if requested_section in admin_sections:
         # Define a seção antes de criar o widget de rádio nesta execução.
         st.session_state["admin_section"] = requested_section
@@ -466,10 +476,10 @@ def show_admin_dashboard(client, profile: dict) -> None:
         key="admin_section",
         label_visibility="collapsed",
     )
-    if admin_section == "Lacunas de conhecimento":
+    if admin_section == "Dúvidas sem resposta":
         show_knowledge_gaps(client, profile)
         return
-    if admin_section == "Artigos e Orientações":
+    if admin_section == "Base de conhecimento":
         show_knowledge_articles(client, profile)
         return
 
@@ -486,7 +496,7 @@ def show_admin_dashboard(client, profile: dict) -> None:
             st.rerun()
 
     start_at = _dashboard_period_start(period_label)
-    with st.spinner("Consultando os indicadores no Supabase..."):
+    with st.spinner("Consultando as métricas no Supabase..."):
         try:
             data = load_admin_dashboard_data(
                 client,
@@ -507,7 +517,7 @@ def show_admin_dashboard(client, profile: dict) -> None:
     )
 
     st.caption(
-        f"Período: {period_label.lower()}. Os indicadores consideram registros persistidos "
+        f"Período: {period_label.lower()}. As métricas consideram registros persistidos "
         "e visíveis ao perfil administrador."
     )
     if metrics["total_requests"] == 0:
@@ -623,10 +633,10 @@ def _knowledge_gap_status_label(status: str) -> str:
 def show_knowledge_gaps(client, profile: dict) -> None:
     """Exibe sugestões de lacunas somente no painel administrativo."""
     st.divider()
-    st.subheader("Lacunas de conhecimento")
+    st.subheader("Dúvidas sem resposta")
     st.caption(
-        "Perguntas que não encontraram um artigo adequado são agrupadas por semelhança textual. "
-        "A análise considera o histórico completo e consulta novamente os artigos ativos."
+        "Perguntas que não encontraram uma orientação adequada são agrupadas por semelhança textual. "
+        "A análise considera o histórico completo e consulta novamente a Base de conhecimento ativa."
     )
 
     try:
@@ -641,21 +651,21 @@ def show_knowledge_gaps(client, profile: dict) -> None:
         )
     except KnowledgeGapRepositoryError as error:
         st.warning(
-            "Não foi possível carregar as lacunas de conhecimento. "
+            "Não foi possível carregar as dúvidas sem resposta. "
             "Confira se a migração da Etapa 3.11 foi executada no Supabase."
         )
         st.caption(str(error))
         return
 
     if not suggestions:
-        st.success("Nenhuma lacuna de conhecimento pendente foi identificada no histórico analisado.")
+        st.success("Nenhuma dúvida sem resposta pendente foi identificada no histórico analisado.")
         return
 
     pending_count = sum(item["status"] == "pendente" for item in suggestions)
     recurring_count = sum(item["occurrences"] >= 2 for item in suggestions)
     metric_cols = st.columns(3)
     metric_cols[0].metric("Grupos identificados", len(suggestions))
-    metric_cols[1].metric("Dúvidas recorrentes", recurring_count)
+    metric_cols[1].metric("Perguntas recorrentes", recurring_count)
     metric_cols[2].metric("Pendentes de análise", pending_count)
 
     filter_col, refresh_col = st.columns([3, 1], vertical_alignment="bottom")
@@ -666,7 +676,7 @@ def show_knowledge_gaps(client, profile: dict) -> None:
             key="knowledge_gap_filter",
         )
     with refresh_col:
-        if st.button("Atualizar lacunas", key="refresh_knowledge_gaps", use_container_width=True):
+        if st.button("Atualizar lista", key="refresh_knowledge_gaps", use_container_width=True):
             st.rerun()
 
     status_filter_map = {
@@ -760,21 +770,21 @@ def show_knowledge_gaps(client, profile: dict) -> None:
                     "canonical_question": item.get("canonical_question") or "",
                     "admin_note": item.get("admin_note") or "",
                 }
-                st.session_state["requested_admin_section"] = "Artigos e Orientações"
+                st.session_state["requested_admin_section"] = "Base de conhecimento"
                 st.rerun()
 
 
 def show_knowledge_articles(client, profile: dict) -> None:
     """Permite ao administrador cadastrar, editar, ativar e desativar artigos."""
-    st.subheader("Artigos e Orientações")
+    st.subheader("Base de conhecimento")
     st.caption(
-        "Gerencie os procedimentos utilizados pelo Chat. Somente artigos ativos são consultados pela IA. "
+        "Gerencie os procedimentos utilizados pelo Chat. Somente conteúdos ativos são consultados pela IA. "
         "A desativação preserva o artigo e o histórico dos atendimentos."
     )
     role = str(profile.get("role") or "")
     admin_id = str(profile.get("id") or "")
     if role != "admin":
-        st.error("Somente administradores podem gerenciar artigos e orientações.")
+        st.error("Somente administradores podem gerenciar a Base de conhecimento.")
         return
 
     prefill = st.session_state.get("knowledge_article_prefill") or {}
@@ -1261,7 +1271,7 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
     st.subheader("Chat")
     st.markdown(
         "Faça uma pergunta sobre os procedimentos internos da ConectaTech. "
-        "O ConectaDesk IA consulta primeiro os artigos e orientações aprovados e só então "
+        "O ConectaDesk IA consulta primeiro os conteúdos aprovados da Base de conhecimento e só então "
         "utiliza a IA para preparar uma resposta."
     )
     st.caption("Assuntos disponíveis: Recursos Humanos, TI, Financeiro e Administrativo.")

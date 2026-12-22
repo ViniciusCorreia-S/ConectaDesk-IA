@@ -1,4 +1,4 @@
-# Gestão de Artigos e Orientações
+# Gestão da Base de conhecimento
 
 ## Objetivo
 
@@ -12,7 +12,7 @@ Disponibilizar uma área administrativa para cadastrar, pesquisar, editar, ativa
 - Pesquisa por identificador, departamento, assunto, palavras-chave e pergunta de exemplo.
 - Filtros por departamento e situação (todos, ativos ou inativos).
 - Ativação e desativação sem exclusão física do registro.
-- Ação para iniciar um cadastro a partir de uma sugestão em Lacunas de conhecimento.
+- Ação para iniciar um cadastro a partir de uma sugestão em Dúvidas sem resposta.
 - Quando o cadastro originar de uma lacuna, a revisão relacionada será marcada como `artigo_cadastrado` após a criação do artigo.
 
 ## Regras de funcionamento

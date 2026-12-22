@@ -24,7 +24,7 @@ class KnowledgeGapRepositoryError(RuntimeError):
 
 def _check_admin(role: str) -> None:
     if role != "admin":
-        raise KnowledgeGapRepositoryError("Somente administradores podem acessar as lacunas de conhecimento.")
+        raise KnowledgeGapRepositoryError("Somente administradores podem acessar as dúvidas sem resposta.")
 
 
 def list_knowledge_gap_candidates(
@@ -126,7 +126,7 @@ def load_knowledge_gap_data(
         if isinstance(error, KnowledgeGapRepositoryError):
             raise
         raise KnowledgeGapRepositoryError(
-            "Não foi possível consultar a base atual e as lacunas de conhecimento. "
+            "Não foi possível consultar a Base de conhecimento e as dúvidas sem resposta. "
             "Verifique as migrações e permissões no Supabase."
         ) from error
 

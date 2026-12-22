@@ -104,8 +104,8 @@ Mantenha os URLs locais existentes caso ainda use o ambiente local.
 - Histórico e escolha de encaminhamento.
 - Central de Suporte, mensagens e conclusão.
 - Avaliação de atendimento.
-- Visão Geral e filtros administrativos.
-- Lacunas de conhecimento e persistência de revisões.
+- Dashboard e filtros administrativos.
+- Dúvidas sem resposta e persistência de revisões.
 - Cadastro, edição e desativação de artigos.
 
 A persistência de dados é realizada pelo Supabase. O sistema de arquivos da hospedagem não deve ser usado para armazenar dados permanentes. A sessão atual usa `st.session_state`, portanto uma atualização completa da página pode exigir novo login; essa limitação é conhecida nesta versão.

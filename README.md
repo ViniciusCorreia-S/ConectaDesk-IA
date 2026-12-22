@@ -131,7 +131,7 @@ ConectaDesk-IA/
 └── .streamlit/
 ```
 
-## 8. Artigos e Orientações — integração com Supabase
+## 8. Base de conhecimento — integração com Supabase
 
 O módulo `services/knowledge_service.py` realiza a recuperação TF-IDF em memória.
 O módulo `repositories/knowledge_repository.py` consulta `public.knowledge_articles`
@@ -300,15 +300,15 @@ Quando a IA não encontra orientação suficiente ou não consegue concluir uma 
 
 ## Etapa 3.10 — Painel administrativo
 
-O perfil `admin` possui a seção **Visão Geral**, com indicadores reais de solicitações, respostas concluídas pela IA, orientações apresentadas diretamente dos artigos, encaminhamentos à Equipe de Suporte, avaliações, distribuição por departamento e evolução no tempo. O painel oferece filtros de 7, 30 e 90 dias ou todo o período.
+O perfil `admin` possui a seção **Dashboard**, com métricas reais de solicitações, respostas concluídas pela IA, orientações apresentadas diretamente dos artigos, encaminhamentos à Equipe de Suporte, avaliações, distribuição por departamento e evolução no tempo. O Dashboard oferece filtros de 7, 30 e 90 dias ou todo o período.
 
 Antes de usar a nova seção, execute `database/admin_dashboard_read_policy.sql` no SQL Editor do Supabase. Essa migração permite que administradores consultem todos os registros de solicitações para calcular os indicadores, mantendo funcionários limitados aos próprios registros e a Equipe de Suporte limitada às solicitações encaminhadas. A tabela de avaliações já possui política de leitura para administradores.
 
 Consulte `docs/ETAPA_3_10_PAINEL_ADMINISTRATIVO.md` para as definições de cada indicador, regras de acesso e limitações.
 
-## 11. Lacunas de conhecimento — Etapa 3.11
+## 11. Dúvidas sem resposta — Etapa 3.11
 
-A Visão Geral administrativa possui a seção **Lacunas de conhecimento**. Ela analisa solicitações cujo `processing_status` original é `encaminhar`, agrupa perguntas por semelhança textual e apresenta frequência, exemplos e primeira/última ocorrência. O resultado é uma sugestão de revisão, não uma conclusão automática de que duas perguntas têm o mesmo significado.
+O Dashboard administrativo possui a seção **Dúvidas sem resposta**. Ela analisa solicitações cujo `processing_status` original é `encaminhar`, agrupa perguntas por semelhança textual e apresenta frequência, exemplos e primeira/última ocorrência. O resultado é uma sugestão de revisão, não uma conclusão automática de que duas perguntas têm o mesmo significado.
 
 A análise exclui erros de consulta à base, falhas do Gemini, respostas incompletas, perguntas inválidas e pedidos de esclarecimento. A escolha posterior do funcionário (enviar ou não ao suporte) não altera o resultado original da recuperação. Antes de apresentar cada grupo, o sistema testa novamente as perguntas contra os artigos ativos; quando um artigo passa a responder à pergunta, a lacuna deixa de aparecer como aberta.
 
@@ -318,11 +318,11 @@ Para habilitar a funcionalidade, execute uma única vez `database/knowledge_gaps
 
 A análise percorre até 20.000 solicitações, com paginação. O agrupamento é lexical (Jaccard e equivalências simples), não semântico; por isso, o administrador deve conferir as perguntas antes de decidir se um novo artigo é necessário.
 
-## 9. Gestão de Artigos e Orientações — Etapa 3.12
+## 9. Gestão da Base de conhecimento — Etapa 3.12
 
-O perfil `admin` possui a seção **Artigos e Orientações**, com cadastro, pesquisa, edição, ativação e desativação de procedimentos. Os identificadores são gerados automaticamente por departamento (por exemplo, `RH004`, `TI004`, `FIN004` e `ADM004`). O ID não pode ser alterado após o cadastro.
+O perfil `admin` possui a seção **Base de conhecimento**, com cadastro, pesquisa, edição, ativação e desativação de procedimentos. Os identificadores são gerados automaticamente por departamento (por exemplo, `RH004`, `TI004`, `FIN004` e `ADM004`). O ID não pode ser alterado após o cadastro.
 
-A aplicação não exclui artigos: a desativação preserva o registro e as referências de atendimentos anteriores. O Chat consulta somente artigos ativos. Uma sugestão de Lacunas de conhecimento pode preencher a pergunta de exemplo no formulário de novo artigo; depois do cadastro, a revisão relacionada é marcada como `artigo_cadastrado`.
+A aplicação não exclui artigos: a desativação preserva o registro e as referências de atendimentos anteriores. O Chat consulta somente artigos ativos. Uma sugestão da seção Dúvidas sem resposta pode preencher a pergunta de exemplo no formulário de novo artigo; depois do cadastro, a revisão relacionada é marcada como `artigo_cadastrado`.
 
 Execute uma única vez `database/knowledge_admin_migration.sql` no SQL Editor do Supabase. A migração cria a função de cadastro transacional, remove a política de exclusão e revoga o privilégio `DELETE` dos usuários autenticados. A área administrativa e as operações também são protegidas por verificações de perfil e RLS.
 
@@ -389,7 +389,7 @@ Mantenha os endereços locais já cadastrados se ainda utiliza o ambiente local.
 
 - Abrir o link público em janela anônima e confirmar que o visitante não acessa dados internos sem login.
 - Testar login dos três perfis (`user`, `attendant` e `admin`).
-- Testar Chat, Histórico, escolha de encaminhamento, Central de Suporte, avaliação, Visão Geral, Lacunas de conhecimento e Artigos e Orientações.
+- Testar Chat, Histórico, escolha de encaminhamento, Central de Suporte, avaliação, Dashboard, Dúvidas sem resposta e Base de conhecimento.
 - Confirmar que um artigo ativo é recuperado e que um artigo inativo não é usado pelo Chat.
 - Testar confirmação de cadastro e recuperação de senha por e-mail no domínio publicado.
 - Verificar os logs do Streamlit em caso de falha, sem copiar tokens ou segredos para evidências.

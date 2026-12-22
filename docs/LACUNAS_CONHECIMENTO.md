@@ -1,4 +1,4 @@
-# Identificação de lacunas na base de conhecimento
+# Dúvidas sem resposta
 
 ## Objetivo
 
@@ -25,7 +25,7 @@ Identificar perguntas que não encontraram artigo adequado na recuperação inic
 
 ## Migração Supabase
 
-Execute uma única vez `database/knowledge_gaps_migration.sql` no SQL Editor do Supabase. A migração:
+Execute uma única vez `database/knowledge_gaps_migration.sql` no SQL Editor do Supabase, depois das migrações das etapas 3.6 a 3.10. A migração:
 
 - adiciona `processing_status` à tabela `service_requests`;
 - preenche com `encaminhar` somente registros antigos cujo estado atual já seja exatamente `encaminhar` (não infere estados antigos ambíguos);
@@ -39,7 +39,7 @@ Registros antigos que estavam `aguardando_confirmacao` ou possuíam outro estado
 
 1. Execute os testes locais com `python -m unittest discover -s tests -v`.
 2. Execute a migração SQL no Supabase.
-3. Entre com uma conta `admin`, abra `Visão Geral` e confira `Lacunas de conhecimento`.
+3. Entre com uma conta `admin`, abra `Dashboard` e confira `Dúvidas sem resposta`.
 4. Gere duas perguntas sem correspondência e textualmente semelhantes; confirme que aparecem agrupadas.
 5. Gere uma pergunta que resulte em erro de API ou entrada inválida; confirme que não aparece como lacuna.
 6. Marque um grupo como `Em análise` e salve uma observação; atualize o painel e confirme a persistência.

@@ -81,7 +81,7 @@ def load_admin_dashboard_data(
     """
     if role != "admin":
         raise AdminDashboardRepositoryError(
-            "Somente administradores podem acessar os indicadores gerais."
+            "Somente administradores podem acessar as métricas do Dashboard."
         )
     if client is None:
         raise AdminDashboardRepositoryError(
@@ -109,5 +109,5 @@ def load_admin_dashboard_data(
         return {"requests": requests, "feedback": feedback}
     except Exception as error:
         raise AdminDashboardRepositoryError(
-            "Não foi possível carregar os indicadores. Verifique a conexão, o período e as permissões de administrador no Supabase."
+            "Não foi possível carregar as métricas. Verifique a conexão, o período e as permissões de administrador no Supabase."
         ) from error

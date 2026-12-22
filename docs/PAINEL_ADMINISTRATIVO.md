@@ -1,4 +1,4 @@
-# Painel de Gestão e Indicadores
+# Dashboard e Métricas
 
 ## Objetivo
 
@@ -8,11 +8,11 @@ Disponibilizar ao perfil `admin` uma visão consolidada dos atendimentos, da atu
 
 - `user`: Chat e Histórico.
 - `attendant`: Chat e Central de Suporte.
-- `admin`: Visão Geral, Chat e Central de Suporte.
+- `admin`: Dashboard, Chat e Central de Suporte.
 
-A interface apresenta a Visão Geral somente para `admin`. O repositório também verifica o papel antes de executar as consultas, e a segurança efetiva dos dados permanece nas políticas RLS do Supabase.
+A interface apresenta o Dashboard somente para `admin`. O repositório também verifica o papel antes de executar as consultas, e a segurança efetiva dos dados permanece nas políticas RLS do Supabase.
 
-## Indicadores
+## Métricas
 
 - **Total de solicitações:** todos os protocolos criados no período selecionado.
 - **Respostas concluídas pela IA:** registros com status `respondido`.
@@ -48,7 +48,7 @@ A migração altera somente a política `SELECT` de `service_requests`. Não alt
 ## Limitações conhecidas
 
 - A consulta usa paginação de até 20.000 registros por tabela. Para um volume superior, o repositório solicita restringir o período ou evoluir para agregações SQL específicas.
-- O painel atualiza os indicadores ao abrir a seção ou usar o botão **Atualizar**; não é um painel de atualização em tempo real.
+- O Dashboard atualiza as métricas ao abrir a seção ou usar o botão **Atualizar**; não é um painel de atualização em tempo real.
 - Os indicadores são descritivos. Não representam causalidade nem garantem qualidade da resposta; as avaliações são opiniões dos funcionários.
 - Nenhuma pergunta, comentário ou dado pessoal é exibido na tabela de atividades recentes.
 

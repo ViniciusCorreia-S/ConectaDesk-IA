@@ -327,3 +327,71 @@ A aplicação não exclui artigos: a desativação preserva o registro e as refe
 Execute uma única vez `database/knowledge_admin_migration.sql` no SQL Editor do Supabase. A migração cria a função de cadastro transacional, remove a política de exclusão e revoga o privilégio `DELETE` dos usuários autenticados. A área administrativa e as operações também são protegidas por verificações de perfil e RLS.
 
 Consulte `docs/ETAPA_3_12_GESTAO_ARTIGOS.md` para os detalhes e as verificações SQL.
+
+
+## Etapa 3.13 — Publicação no Streamlit Community Cloud
+
+A aplicação está preparada para publicação pelo Streamlit Community Cloud, que conecta a hospedagem ao repositório GitHub. A estrutura do repositório deve manter `app.py`, `requirements.txt` e `.streamlit/config.toml` na raiz.
+
+### Antes de publicar
+
+1. Execute a suíte de testes localmente.
+2. Confira `git status` e confirme que `.streamlit/secrets.toml`, `.env`, `.venv`, logs e credenciais não serão enviados.
+3. Mantenha `.streamlit/secrets.toml.example` como modelo sem credenciais reais.
+4. Use Python 3.12 na configuração de publicação, igual ao ambiente local do projeto.
+5. Antes do primeiro push público, confira e registre as versões locais das dependências principais (`streamlit`, `supabase` e `google-genai`) e fixe essas versões em `requirements.txt` para tornar o deploy reproduzível.
+
+### Publicar no GitHub
+
+Crie um repositório vazio no GitHub e, na raiz desta pasta, execute os comandos abaixo, substituindo a URL do repositório. Não execute `git add` antes de conferir o `.gitignore` e a lista de arquivos.
+
+```powershell
+git init
+git status --short
+git add .
+git status --short
+git commit -m "feat: prepara publicacao do ConectaDesk IA"
+git branch -M main
+git remote add origin https://github.com/SEU-USUARIO/ConectaDesk-IA.git
+git push -u origin main
+```
+
+### Publicar no Streamlit Community Cloud
+
+1. Acesse `https://share.streamlit.io/` e entre com GitHub.
+2. Autorize o acesso ao repositório que contém o ConectaDesk IA.
+3. Selecione **Create app**, escolha o repositório, a branch `main` e o arquivo principal `app.py`.
+4. Em **Advanced settings**, selecione Python 3.12.
+5. Defina um subdomínio disponível, por exemplo `conectadesk-ia`.
+6. Na área **Secrets**, cole as configurações necessárias (não as coloque no GitHub):
+
+```toml
+SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
+SUPABASE_ANON_KEY = "SUA_CHAVE_PUBLICAVEL"
+APP_BASE_URL = "https://SEU-SUBDOMINIO.streamlit.app"
+GEMINI_API_KEY = "SUA_CHAVE_GEMINI"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+```
+
+Substitua todos os valores de exemplo pelos valores reais. Use somente a chave publicável do Supabase, nunca `service_role` ou `sb_secret_`. A hospedagem recebe as credenciais pelo gerenciador de Secrets do Streamlit, não por arquivos versionados.
+
+### Atualizar os retornos de autenticação no Supabase
+
+Depois de escolher o subdomínio definitivo, abra **Authentication > URL Configuration** no Supabase:
+
+- Defina `Site URL` como `https://SEU-SUBDOMINIO.streamlit.app`.
+- Em `Redirect URLs`, adicione `https://SEU-SUBDOMINIO.streamlit.app/**`.
+- No campo `APP_BASE_URL` dos Secrets do Streamlit, use exatamente `https://SEU-SUBDOMINIO.streamlit.app` (sem barra final).
+
+Mantenha os endereços locais já cadastrados se ainda utiliza o ambiente local. Teste cadastro, confirmação de e-mail e recuperação de senha no endereço publicado; os links dependem dessas URLs.
+
+### Validação após a publicação
+
+- Abrir o link público em janela anônima e confirmar que o visitante não acessa dados internos sem login.
+- Testar login dos três perfis (`user`, `attendant` e `admin`).
+- Testar Chat, Histórico, escolha de encaminhamento, Central de Suporte, avaliação, Visão Geral, Lacunas de conhecimento e Artigos e Orientações.
+- Confirmar que um artigo ativo é recuperado e que um artigo inativo não é usado pelo Chat.
+- Testar confirmação de cadastro e recuperação de senha por e-mail no domínio publicado.
+- Verificar os logs do Streamlit em caso de falha, sem copiar tokens ou segredos para evidências.
+
+A aplicação utiliza o Supabase para persistência; não grave dados permanentes no sistema de arquivos efêmero da hospedagem. A sessão de autenticação atual usa `st.session_state`; atualizar completamente a página pode exigir novo login, limitação já conhecida e aceita nesta versão.

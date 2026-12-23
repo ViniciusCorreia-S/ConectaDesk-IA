@@ -6,7 +6,11 @@ base de conhecimento e ao Gemini.
 
 import os
 
+import altair as alt
 import streamlit as st
+
+from ui.components import flash, hero, page_header, show_flashes, status_badge
+from ui.styles import inject
 
 from services.chat_service import process_question, requires_support_choice
 from repositories.admin_dashboard_repository import (
@@ -59,7 +63,7 @@ from services.auth_service import (
 )
 
 
-BRAND_ICON_URL = "https://cdn-icons-png.flaticon.com/256/2103/2103658.png"
+BRAND_ICON_URL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 CHAT_VIEW = "Chat"
@@ -71,19 +75,11 @@ EVALUATABLE_REQUEST_STATUSES = {"respondido", "fallback_base", "encerrado"}
 st.set_page_config(
     page_title="ConectaDesk IA",
     page_icon=BRAND_ICON_URL,
-    layout="centered",
-    initial_sidebar_state="collapsed",
+    layout="wide",
+    initial_sidebar_state="auto",
 )
 
-st.markdown(
-    """
-    <style>
-    .block-container { max-width: 900px; padding-top: 2.5rem; }
-    div[data-testid="stForm"] { border: 1px solid rgba(128,128,128,.25); border-radius: 12px; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+inject()
 
 
 def show_brand_title(*, compact: bool = False) -> None:
@@ -276,7 +272,7 @@ def show_password_reset_screen(client) -> None:
     with st.form("password_reset_form"):
         new_password = st.text_input("Nova senha", type="password")
         confirm_password = st.text_input("Confirme a nova senha", type="password")
-        submitted = st.form_submit_button("Salvar nova senha", use_container_width=True)
+        submitted = st.form_submit_button("Salvar nova senha", type="primary", use_container_width=True)
 
     if submitted:
         ok, message = complete_password_reset(client, new_password, confirm_password)
@@ -295,8 +291,14 @@ def show_password_reset_screen(client) -> None:
 
 
 def show_auth_screen(client) -> None:
-    show_brand_title()
-    st.caption("Orientações rápidas e apoio da Equipe de Suporte quando necessário.")
+    left, right = st.columns([5, 6], gap="large")
+    with left:
+        hero()
+    with right:
+        _show_auth_forms(client)
+
+
+def _show_auth_forms(client) -> None:
     st.write("Entre na sua conta ou crie seu cadastro para continuar.")
     _show_flash_messages()
 
@@ -309,7 +311,7 @@ def show_auth_screen(client) -> None:
         with st.form("login_form"):
             email = st.text_input("E-mail", key="login_email")
             password = st.text_input("Senha", type="password", key="login_password")
-            submitted = st.form_submit_button("Entrar", use_container_width=True)
+            submitted = st.form_submit_button("Entrar", type="primary", use_container_width=True)
 
         if submitted:
             ok, message, user_id = sign_in(client, email, password)
@@ -363,7 +365,7 @@ def show_auth_screen(client) -> None:
                     key=privacy_checkbox_key,
                 )
                 register_submitted = st.form_submit_button(
-                    "Criar minha conta", use_container_width=True
+                    "Criar minha conta", type="primary", use_container_width=True
                 )
 
             if register_submitted:
@@ -426,7 +428,7 @@ def show_auth_screen(client) -> None:
         with st.form("recovery_request_form"):
             email = st.text_input("Informe o e-mail da sua conta", key="recovery_email")
             request_submitted = st.form_submit_button(
-                "Enviar link de recuperação", use_container_width=True
+                "Enviar link de recuperação", type="primary", use_container_width=True
             )
         if request_submitted:
             try:
@@ -501,10 +503,11 @@ def _show_request_messages(client, request_id: str) -> None:
         "attendant": "Equipe de Suporte",
         "admin": "Administração",
     }
-    for item in messages:
+    for index, item in enumerate(messages):
         role = str(item.get("sender_role") or "")
         speaker = role_labels.get(role, "Participante")
-        with st.chat_message("user" if role == "user" else "assistant"):
+        kind = "user" if role == "user" else "bot"
+        with st.container(key=f"msg_{kind}_{request_id}_{index}"), st.chat_message("user" if role == "user" else "assistant"):
             st.caption(speaker)
             st.write(item.get("message") or "")
             if item.get("created_at"):
@@ -547,7 +550,7 @@ def _render_support_choice(client, request_id: str, *, key_prefix: str) -> None:
             if send:
                 st.success("Sua solicitação foi enviada para a Equipe de Suporte.")
             else:
-                st.success("Tudo certo. Sua pergunta não foi enviada ao suporte.")
+                flash("Tudo certo. Sua pergunta não foi enviada ao suporte.")
             st.rerun()
         except ServiceRequestRepositoryError as error:
             st.error(str(error))
@@ -570,10 +573,7 @@ def _dashboard_period_start(period_label: str):
 
 def show_admin_dashboard(client, profile: dict) -> None:
     """Área administrativa com métricas, dúvidas sem resposta e Base de conhecimento."""
-    st.subheader("Dashboard")
-    st.caption(
-        "Acompanhe os atendimentos, revise dúvidas sem resposta e mantenha a Base de conhecimento atualizada."
-    )
+    page_header("Dashboard", "Atendimentos, dúvidas sem resposta e Base de conhecimento.")
     admin_sections = ["Métricas", "Dúvidas sem resposta", "Base de conhecimento"]
     # Mantém a navegação compatível com valores de sessão da nomenclatura anterior.
     legacy_sections = {
@@ -682,6 +682,7 @@ def show_admin_dashboard(client, profile: dict) -> None:
                 },
                 x="Departamento",
                 y="Solicitações",
+                color="#2563A6",
                 use_container_width=True,
             )
         else:
@@ -690,15 +691,10 @@ def show_admin_dashboard(client, profile: dict) -> None:
         st.markdown("**Evolução das solicitações**")
         trend_data = metrics["trend_data"]
         if trend_data:
-            st.line_chart(
-                {
-                    "Período": [row["Período"] for row in trend_data],
-                    "Solicitações": [row["Solicitações"] for row in trend_data],
-                },
-                x="Período",
-                y="Solicitações",
-                use_container_width=True,
+            chart = alt.Chart(alt.Data(values=trend_data)).mark_line(point=True, color="#2563A6").encode(
+                x=alt.X("Período:N", sort=None), y=alt.Y("Solicitações:Q"),
             )
+            st.altair_chart(chart, use_container_width=True)
         else:
             st.caption("Ainda não há movimentação para exibir neste período.")
 
@@ -752,13 +748,7 @@ def _knowledge_gap_status_label(status: str) -> str:
 
 def show_knowledge_gaps(client, profile: dict) -> None:
     """Exibe sugestões de lacunas somente no painel administrativo."""
-    st.divider()
-    st.subheader("Dúvidas sem resposta")
-    st.caption(
-        "Perguntas que não encontraram uma orientação adequada são agrupadas por semelhança textual. "
-        "A análise considera o histórico completo e consulta novamente a Base de conhecimento ativa."
-    )
-
+    page_header("Dúvidas sem resposta", "Perguntas sem orientação adequada, agrupadas por semelhança textual.")
     try:
         gap_data = load_knowledge_gap_data(
             client,
@@ -856,7 +846,7 @@ def show_knowledge_gaps(client, profile: dict) -> None:
                     key=f"knowledge_gap_note_{item['group_key']}",
                     placeholder="Registre o que precisa ser verificado ou a decisão tomada...",
                 )
-                submitted = st.form_submit_button("Salvar revisão", use_container_width=True)
+                submitted = st.form_submit_button("Salvar revisão", type="primary", use_container_width=True)
             if submitted:
                 try:
                     save_knowledge_gap_review(
@@ -868,14 +858,14 @@ def show_knowledge_gaps(client, profile: dict) -> None:
                         status=selected_status,
                         admin_note=admin_note,
                     )
-                    st.success("Revisão registrada.")
+                    flash("Revisão registrada.")
                     st.rerun()
                 except KnowledgeGapRepositoryError as error:
                     st.error(str(error))
 
             if st.button(
                 "Criar artigo a partir desta sugestão",
-                key=f"create_article_from_gap_{item['group_key']}",
+                key=f"create_article_from_gap_{item['group_key']}", type="primary",
                 use_container_width=True,
             ):
                 suggested_departments = item.get("departments") or []
@@ -896,11 +886,7 @@ def show_knowledge_gaps(client, profile: dict) -> None:
 
 def show_knowledge_articles(client, profile: dict) -> None:
     """Permite ao administrador cadastrar, editar, ativar e desativar artigos."""
-    st.subheader("Base de conhecimento")
-    st.caption(
-        "Gerencie os procedimentos utilizados pelo Chat. Somente conteúdos ativos são consultados pela IA. "
-        "A desativação preserva o artigo e o histórico dos atendimentos."
-    )
+    page_header("Base de conhecimento", "Somente artigos ativos são consultados pela IA. Desativar preserva o histórico.")
     role = str(profile.get("role") or "")
     admin_id = str(profile.get("id") or "")
     if role != "admin":
@@ -998,14 +984,14 @@ def show_knowledge_articles(client, profile: dict) -> None:
                         linked_gap = False
                 st.session_state.pop("knowledge_article_prefill", None)
                 st.session_state["knowledge_article_form_version"] = form_version + 1
-                st.success(f"Artigo {article_id} cadastrado e ativado.")
+                flash(f"Artigo {article_id} cadastrado e ativado.")
                 if linked_gap:
-                    st.info("A lacuna de conhecimento relacionada foi marcada como artigo cadastrado.")
+                    flash("A lacuna de conhecimento relacionada foi marcada como artigo cadastrado.", "info")
                 elif prefill.get("group_key"):
-                    st.warning(
+                    flash(
                         "O artigo foi cadastrado, mas não foi possível atualizar a revisão da lacuna. "
                         "Você poderá marcar essa revisão manualmente."
-                    )
+                    , "warning")
                 st.rerun()
             except KnowledgeAdminRepositoryError as error:
                 st.error(str(error))
@@ -1052,7 +1038,7 @@ def show_knowledge_articles(client, profile: dict) -> None:
         article_id = str(article.get("id") or "")
         article_active = article.get("ativo") is True
         label = "Ativo" if article_active else "Inativo"
-        with st.expander(f"{article_id} · {article.get('assunto') or 'Sem assunto'} · {label}"):
+        with st.expander(icon=":material/check_circle:" if article_active else ":material/block:", label=f"{article_id} · {article.get('assunto') or 'Sem assunto'} · {label}"):
             with st.form(f"edit_knowledge_article_{article_id}"):
                 current_department = article.get("departamento")
                 department_index = DEPARTMENTS.index(current_department) if current_department in DEPARTMENTS else 0
@@ -1085,7 +1071,7 @@ def show_knowledge_articles(client, profile: dict) -> None:
                     key=f"edit_active_{article_id}",
                 )
                 edit_submitted = st.form_submit_button(
-                    "Salvar alterações", use_container_width=True
+                    "Salvar alterações", type="primary", use_container_width=True
                 )
             st.caption("O identificador é permanente. Artigos inativos permanecem no histórico, mas não são usados pelo Chat.")
             if edit_submitted:
@@ -1104,16 +1090,14 @@ def show_knowledge_articles(client, profile: dict) -> None:
                             "ativo": edit_active,
                         },
                     )
-                    st.success(f"Artigo {article_id} atualizado.")
+                    flash(f"Artigo {article_id} atualizado.")
                     st.rerun()
                 except KnowledgeAdminRepositoryError as error:
                     st.error(str(error))
 
 
 def show_service_history(client, user_id: str) -> None:
-    st.subheader("Histórico")
-    st.caption("Consulte suas solicitações, acompanhe as respostas e continue a conversa quando necessário.")
-
+    page_header("Histórico", "Acompanhe suas solicitações e continue a conversa quando necessário.")
     try:
         requests = list_user_service_requests(client, user_id, limit=50)
     except ServiceRequestRepositoryError:
@@ -1143,7 +1127,22 @@ def show_service_history(client, user_id: str) -> None:
         protocol = str(item.get("protocolo") or "Código do atendimento indisponível")
         created_at = _format_request_datetime(item.get("created_at", ""))
         status = str(item.get("status") or "")
-        with st.expander(f"Código {protocol} · {_status_label(status)} · {created_at}"):
+        request_id = str(item.get("id") or "")
+        selected = st.session_state.get("history_selected") == request_id
+        with st.container(border=True):
+            st.markdown(f"**Código {protocol}**")
+            status_badge(status, _status_label(status))
+            st.text(str(item.get("pergunta") or "")[:140])
+            st.caption(f"{item.get('departamento') or 'Departamento não identificado'} · {created_at}")
+            st.button(
+                "Ocultar detalhes" if selected else "Ver detalhes",
+                key=f"history_open_{request_id}",
+                on_click=st.session_state.__setitem__,
+                args=("history_selected", None if selected else request_id),
+            )
+        if not selected:
+            continue
+        with st.container(border=True):
             st.markdown("**Sua pergunta**")
             st.write(item.get("pergunta") or "Pergunta não registrada.")
             st.markdown("**Resposta inicial**")
@@ -1172,11 +1171,11 @@ def show_service_history(client, user_id: str) -> None:
                         max_chars=4000,
                         key=f"user_reply_text_{item['id']}",
                     )
-                    submitted = st.form_submit_button("Enviar informação", use_container_width=True)
+                    submitted = st.form_submit_button("Enviar informação", type="primary", use_container_width=True)
                 if submitted:
                     try:
                         post_service_request_message(client, str(item["id"]), additional_info)
-                        st.success("Informação enviada à Equipe de Suporte.")
+                        flash("Informação enviada à Equipe de Suporte.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
@@ -1211,7 +1210,7 @@ def show_service_history(client, user_id: str) -> None:
                             key=f"feedback_comment_{item['id']}",
                         )
                         feedback_submitted = st.form_submit_button(
-                            "Enviar avaliação", use_container_width=True
+                            "Enviar avaliação", type="primary", use_container_width=True
                         )
                     if feedback_submitted:
                         try:
@@ -1222,18 +1221,14 @@ def show_service_history(client, user_id: str) -> None:
                                 rating,
                                 feedback_comment,
                             )
-                            st.success("Obrigado! Sua avaliação foi registrada.")
+                            flash("Obrigado! Sua avaliação foi registrada.")
                             st.rerun()
                         except ServiceRequestRepositoryError as error:
                             st.error(str(error))
 
 
 def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model: str) -> None:
-    st.subheader("Solicitações Recebidas")
-    st.caption(
-        "Solicitações que precisam de acompanhamento. Ao atender uma solicitação, "
-        "a IA prepara um resumo do contexto para evitar que o funcionário repita a história."
-    )
+    page_header("Central de Suporte", "Ao atender, a IA resume o contexto da solicitação.")
     if st.button("Atualizar solicitações", key="refresh_support_queue"):
         st.rerun()
     try:
@@ -1250,6 +1245,14 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
     current_user_id = str(profile.get("id") or "")
     role = str(profile.get("role") or "user")
 
+    groups = {"Todas": None, "Aguardando suporte": "encaminhar",
+              "Em atendimento": "em_atendimento", "Aguardando usuário": "aguardando_usuario"}
+    for column, (label, wanted) in zip(st.columns(4), groups.items()):
+        column.metric(label, sum(wanted in (None, row.get("status")) for row in requests))
+    chosen = st.radio("Filtrar por situação", list(groups), horizontal=True, key="support_filter")
+    if groups[chosen]:
+        requests = [row for row in requests if row.get("status") == groups[chosen]]
+
     for item in requests:
         request_id = str(item.get("id") or "")
         protocol = str(item.get("protocolo") or "Código do atendimento indisponível")
@@ -1259,6 +1262,7 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
         title = f"Código {protocol} · {_status_label(status)} · {requester}"
 
         with st.expander(title):
+            status_badge(status, _status_label(status))
             st.caption(f"Aberto em {created_at}")
             if item.get("departamento"):
                 st.caption(f"Área: {item['departamento']}")
@@ -1273,7 +1277,7 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                 st.info("**Resumo da conversa — preparado com IA**\n\n" + str(item["resumo_atendimento"]))
 
             if status == "encaminhar" and not assigned_to:
-                if st.button("Atender solicitação", key=f"claim_{request_id}", use_container_width=True):
+                if st.button("Atender solicitação", key=f"claim_{request_id}", type="primary", use_container_width=True):
                     try:
                         claimed = claim_service_request(client, request_id)
                         summary = summarize_assigned_request(
@@ -1282,11 +1286,11 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                             gemini_api_key,
                             model_id=gemini_model or DEFAULT_GEMINI_MODEL,
                         )
-                        st.success("Solicitação atribuída a você.")
+                        flash("Solicitação atribuída a você.")
                         if summary.get("status") == "resumido" and not summary.get("salvo"):
-                            st.info("Resumo gerado para esta sessão, mas não foi possível salvá-lo no banco.")
+                            flash("Resumo gerado para esta sessão, mas não foi possível salvá-lo no banco.", "info")
                         elif summary.get("status") != "resumido":
-                            st.info("O resumo pela IA não ficou disponível. A pergunta original e as mensagens continuam acessíveis.")
+                            flash("O resumo pela IA não ficou disponível. A pergunta original e as mensagens continuam acessíveis.", "info")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
@@ -1303,19 +1307,19 @@ def show_support_queue(client, profile: dict, gemini_api_key: str, gemini_model:
                         max_chars=4000,
                         key=f"attendant_reply_text_{request_id}",
                     )
-                    submitted = st.form_submit_button("Enviar resposta", use_container_width=True)
+                    submitted = st.form_submit_button("Enviar resposta", type="primary", use_container_width=True)
                 if submitted:
                     try:
                         post_service_request_message(client, request_id, reply)
-                        st.success("Mensagem enviada ao funcionário.")
+                        flash("Mensagem enviada ao funcionário.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
 
-                if st.button("Concluir solicitação", key=f"close_{request_id}", type="secondary", use_container_width=True):
+                if st.button("Concluir solicitação", key=f"close_{request_id}", type="primary", use_container_width=True):
                     try:
                         close_service_request(client, request_id)
-                        st.success("Solicitação concluída.")
+                        flash("Solicitação concluída.")
                         st.rerun()
                     except ServiceRequestRepositoryError as error:
                         st.error(str(error))
@@ -1360,8 +1364,6 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
                 "O chat usará o texto original da base quando localizar um artigo."
             )
 
-    show_brand_title(compact=True)
-    st.caption(f"Perfil de acesso: {role_names.get(role, 'Usuário')}")
     if role == "user":
         available_views = [CHAT_VIEW, HISTORY_VIEW]
     elif role == "admin":
@@ -1370,13 +1372,19 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         available_views = [CHAT_VIEW, SUPPORT_VIEW]
     if st.session_state.get("home_view") not in available_views:
         st.session_state["home_view"] = available_views[0]
-    selected_view = st.radio(
-        "Área",
-        available_views,
-        horizontal=True,
-        key="home_view",
-        label_visibility="collapsed",
-    )
+    selected_view = st.session_state["home_view"]
+    icons = {CHAT_VIEW: "chat", HISTORY_VIEW: "history",
+             SUPPORT_VIEW: "support_agent", ADMIN_VIEW: "dashboard"}
+    with st.sidebar:
+        st.divider()
+        for view in available_views:
+            st.button(
+                view, key=f"nav_{view}", icon=f":material/{icons[view]}:",
+                type="primary" if view == selected_view else "secondary",
+                use_container_width=True,
+                on_click=st.session_state.__setitem__, args=("home_view", view),
+            )
+    show_flashes()
 
     if selected_view == ADMIN_VIEW:
         show_admin_dashboard(client, profile)
@@ -1388,23 +1396,23 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
         show_support_queue(client, profile, gemini_api_key, gemini_model)
         return
 
-    st.subheader("Chat")
-    st.markdown(
-        "Faça uma pergunta sobre os procedimentos internos da ConectaTech. "
-        "O ConectaDesk IA consulta primeiro os conteúdos aprovados da Base de conhecimento e só então "
-        "utiliza a IA para preparar uma resposta."
-    )
-    st.caption("Assuntos disponíveis: Recursos Humanos, TI, Financeiro e Administrativo.")
-
+    page_header("Atendimento inteligente", "Pergunte sobre Recursos Humanos, TI, Financeiro e Administrativo.")
     if not st.session_state["chat_messages"]:
-        with st.container(border=True):
-            st.markdown("**Comece por uma dúvida como:**")
-            st.write("• Como faço para solicitar minhas férias?")
-            st.write("• Esqueci minha senha de acesso à empresa. Como recupero?")
-            st.write("• Como faço a prestação de contas de uma viagem?")
-            st.write("• Como reservo uma sala para uma reunião?")
+        st.markdown("**Comece por uma dúvida como:**")
+        columns = st.columns(2)
+        for index, text in enumerate((
+            "Como faço para solicitar minhas férias?",
+            "Esqueci minha senha de acesso à empresa. Como recupero?",
+            "Como faço a prestação de contas de uma viagem?",
+            "Como reservo uma sala para uma reunião?",
+        )):
+            columns[index % 2].button(
+                text, key=f"suggestion_{index}", use_container_width=True,
+                on_click=st.session_state.__setitem__, args=("suggested_question", text),
+            )
 
-    question = st.chat_input("Digite sua pergunta para o ConectaDesk IA...")
+    typed = st.chat_input("Digite sua pergunta para o ConectaDesk IA...")
+    question = typed or st.session_state.pop("suggested_question", None)
     if question:
         st.session_state["chat_messages"].append(
             {"role": "user", "content": question}
@@ -1465,11 +1473,13 @@ def show_authenticated_home(client, gemini_api_key: str, gemini_model: str) -> N
             }
         )
 
-    for message in st.session_state["chat_messages"]:
-        with st.chat_message(message["role"]):
+    for index, message in enumerate(st.session_state["chat_messages"]):
+        kind = "user" if message["role"] == "user" else "bot"
+        with st.container(key=f"msg_{kind}_chat_{index}"), st.chat_message(message["role"]):
             st.markdown(message["content"])
             if message["role"] == "assistant":
                 status = message.get("status")
+                status_badge(status, _status_label(status))
                 if status == "fallback_base":
                     st.warning(message.get("aviso") or "Orientação apresentada diretamente a partir do artigo cadastrado.")
                 elif status == "aguardando_confirmacao":

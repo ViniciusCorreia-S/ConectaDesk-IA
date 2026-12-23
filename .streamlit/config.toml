@@ -9,6 +9,7 @@ orangeColor = "#B45309"
 redColor = "#B91C1C"
 blueColor = "#1D4ED8"
 font = "sans-serif"
+baseFontSize = 17
 baseRadius = "10px"
 buttonRadius = "8px"
 showWidgetBorder = true

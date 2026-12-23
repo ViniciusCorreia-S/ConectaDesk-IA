@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from services.privacy_notice import PRIVACY_NOTICE_VERSION
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 ALLOWED_ROLES = {"user", "attendant", "admin"}
@@ -51,6 +52,8 @@ def _error_message(error: Exception, action: str) -> str:
             "O Supabase bloqueou o destinatário porque o projeto ainda não está com SMTP próprio. "
             "Confira a configuração de envio de e-mails."
         )
+    if "privacy" in raw or "aviso de privacidade" in raw:
+        return "É necessário registrar a ciência da versão atual do Aviso de Privacidade."
     return f"Não foi possível {action}. Verifique os dados e a configuração do Supabase."
 
 
@@ -61,13 +64,25 @@ def sign_up(
     password: str,
     confirm_password: str,
     redirect_to: str,
+    privacy_notice_version: str | None = None,
 ) -> tuple[bool, str, bool]:
-    """Cria a conta e solicita confirmação por link de e-mail."""
+    """Cria a conta e solicita confirmação por link de e-mail.
+
+    A tela de cadastro deve informar explicitamente a versão apresentada.
+    O parâmetro opcional preserva compatibilidade com testes antigos; no banco,
+    o gatilho atualizado exige a metadata da versão vigente para novos cadastros.
+    """
     validation_error = validate_registration(full_name, email, password, confirm_password)
     if validation_error:
         return False, validation_error, False
     if not redirect_to:
         return False, "A URL de retorno da confirmação não está configurada.", False
+    if privacy_notice_version is not None and privacy_notice_version != PRIVACY_NOTICE_VERSION:
+        return False, "O Aviso de Privacidade foi atualizado. Recarregue a página e consulte a versão vigente.", False
+
+    user_metadata = {"full_name": full_name.strip()}
+    if privacy_notice_version is not None:
+        user_metadata["privacy_notice_version"] = privacy_notice_version
 
     try:
         response = client.auth.sign_up(
@@ -75,7 +90,7 @@ def sign_up(
                 "email": email.strip().lower(),
                 "password": password,
                 "options": {
-                    "data": {"full_name": full_name.strip()},
+                    "data": user_metadata,
                     "email_redirect_to": redirect_to,
                 },
             }
@@ -107,7 +122,6 @@ def verify_email_token_hash(
         return False, "O link não contém um token de validação válido.", None
     if token_type not in ALLOWED_EMAIL_TOKEN_TYPES:
         return False, "O tipo de validação do link não é permitido.", None
-
     try:
         response = client.auth.verify_otp(
             {"token_hash": token_hash.strip(), "type": token_type}

@@ -184,6 +184,138 @@ def _show_flash_messages() -> None:
         st.success(success_message)
 
 
+def _get_privacy_notice_version() -> str:
+    """Obtém a versão do módulo de privacidade, usando 1.0 como padrão."""
+    try:
+        from services import privacy_notice
+    except ImportError:
+        return "1.0"
+
+    for attribute in (
+        "PRIVACY_NOTICE_VERSION",
+        "NOTICE_VERSION",
+        "CURRENT_NOTICE_VERSION",
+        "AVISO_PRIVACIDADE_VERSION",
+    ):
+        value = getattr(privacy_notice, attribute, None)
+        if value:
+            return str(value).strip()
+    return "1.0"
+
+
+def _load_privacy_notice_markdown() -> str:
+    """Carrega o aviso completo da documentação local do projeto."""
+    from pathlib import Path
+
+    notice_path = Path(__file__).resolve().parent / "docs" / "AVISO_DE_PRIVACIDADE.md"
+    try:
+        content = notice_path.read_text(encoding="utf-8").strip()
+        if content:
+            return content
+    except OSError:
+        pass
+
+    return """# Aviso de Privacidade — ConectaDesk IA
+
+**Versão 1.0**
+
+O ConectaDesk IA é um protótipo de atendimento interno da ConectaTech, organização fictícia utilizada no projeto. No uso real, a organização responsável deverá identificar formalmente o controlador e disponibilizar um canal de contato para assuntos de privacidade.
+
+### Dados tratados
+
+O sistema pode tratar nome, endereço de e-mail, dados de autenticação, perguntas enviadas no Chat, mensagens trocadas com a Equipe de Suporte, histórico de atendimentos e avaliações.
+
+### Finalidades
+
+Os dados são utilizados para criar e proteger contas, responder dúvidas internas, encaminhar solicitações à Equipe de Suporte, manter o histórico e administrar a Base de conhecimento e os indicadores operacionais.
+
+### Serviços utilizados
+
+A aplicação utiliza Supabase para autenticação e armazenamento e Google Gemini para auxiliar na elaboração de respostas. As informações encaminhadas a esses fornecedores são tratadas conforme suas condições e configurações aplicáveis. Não informe senhas, dados pessoais sensíveis ou informações confidenciais nas perguntas enviadas à IA.
+
+### Armazenamento, segurança e compartilhamento
+
+Os dados podem ser armazenados nos serviços de hospedagem, autenticação e banco de dados utilizados pelo projeto. O acesso é limitado por autenticação, perfis e políticas de segurança. Os dados podem ser processados pelos fornecedores necessários à operação do serviço.
+
+### Direitos dos titulares
+
+O titular pode solicitar informações sobre o tratamento, confirmação de existência, acesso, correção, anonimização, bloqueio ou eliminação, quando aplicável, além dos demais direitos previstos na legislação. O canal de contato e os prazos de retenção deverão ser definidos pela organização responsável antes do uso empresarial.
+
+### Ciência do aviso
+
+Ao marcar a caixa no cadastro, você declara que leu e está ciente das informações deste aviso. Essa ciência não representa consentimento genérico para todo tratamento de dados; as bases legais devem ser definidas pela organização responsável conforme cada finalidade.
+"""
+
+
+def _sign_up_with_privacy_notice(
+    client,
+    full_name: str,
+    email: str,
+    password: str,
+    confirm_password: str,
+    redirect_to: str,
+    notice_version: str,
+):
+    """Envia a versão do aviso à função de cadastro sem presumir o nome do parâmetro.
+
+    O auth_service local atualizado deve aceitar um parâmetro de versão do aviso
+    (por exemplo, privacy_notice_version). A inspeção também permite compatibilidade
+    com variações de nomenclatura sem alterar o restante da autenticação.
+    """
+    import inspect
+
+    try:
+        parameters = inspect.signature(sign_up).parameters
+    except (TypeError, ValueError) as error:
+        raise RuntimeError(
+            "Não foi possível verificar a versão do serviço de autenticação. "
+            "Confira o arquivo services/auth_service.py atualizado."
+        ) from error
+
+    version_parameter = next(
+        (
+            name
+            for name in parameters
+            if "version" in name.lower()
+            and any(token in name.lower() for token in ("privacy", "notice", "aviso", "lgpd"))
+        ),
+        None,
+    )
+    accepts_kwargs = any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters.values()
+    )
+    if version_parameter:
+        privacy_kwargs = {version_parameter: notice_version}
+    elif accepts_kwargs:
+        privacy_kwargs = {"privacy_notice_version": notice_version}
+    else:
+        raise RuntimeError(
+            "O serviço de autenticação não está preparado para registrar a versão do "
+            "Aviso de Privacidade. Confira se services/auth_service.py foi atualizado."
+        )
+
+    for name, parameter in parameters.items():
+        normalized = name.lower()
+        is_privacy_field = any(token in normalized for token in ("privacy", "notice", "aviso", "lgpd"))
+        is_acknowledgement = any(
+            token in normalized
+            for token in ("accept", "acknowledg", "acknowledgement", "agree", "consent", "ciente", "read")
+        )
+        if is_privacy_field and is_acknowledgement and name not in privacy_kwargs:
+            privacy_kwargs[name] = True
+
+    return sign_up(
+        client,
+        full_name,
+        email,
+        password,
+        confirm_password,
+        redirect_to,
+        **privacy_kwargs,
+    )
+
+
 def show_password_reset_screen(client) -> None:
     show_brand_title()
     st.subheader("Criar nova senha")
@@ -251,8 +383,22 @@ def show_auth_screen(client) -> None:
             )
             if st.button("Voltar ao formulário", key="cancel_signup_notice"):
                 st.session_state.pop("pending_signup_email", None)
+                st.session_state["register_form_version"] = int(
+                    st.session_state.get("register_form_version", 0)
+                ) + 1
                 st.rerun()
         else:
+            st.markdown("**Proteção dos seus dados pessoais**")
+            st.caption(
+                "Antes de criar sua conta, consulte o Aviso de Privacidade para entender "
+                "como seus dados são tratados."
+            )
+            notice_version = _get_privacy_notice_version()
+            with st.expander(f"Ler Aviso de Privacidade — versão {notice_version}"):
+                st.markdown(_load_privacy_notice_markdown())
+
+            form_version = int(st.session_state.get("register_form_version", 0))
+            privacy_checkbox_key = f"register_privacy_acknowledged_{form_version}"
             with st.form("register_form"):
                 full_name = st.text_input("Nome completo")
                 email = st.text_input("E-mail", key="register_email")
@@ -260,46 +406,63 @@ def show_auth_screen(client) -> None:
                 confirm_password = st.text_input(
                     "Confirme sua senha", type="password", key="register_confirm_password"
                 )
+                privacy_acknowledged = st.checkbox(
+                    "Li e estou ciente do Aviso de Privacidade do ConectaDesk IA.",
+                    key=privacy_checkbox_key,
+                )
                 register_submitted = st.form_submit_button(
                     "Criar minha conta", use_container_width=True
                 )
 
             if register_submitted:
-                try:
-                    redirect_to = build_auth_redirect_url("signup")
-                    ok, message, needs_confirmation = sign_up(
-                        client, full_name, email, password, confirm_password, redirect_to
+                if not privacy_acknowledged:
+                    st.error(
+                        "Para criar sua conta, leia o Aviso de Privacidade e marque a caixa de ciência."
                     )
-                except (RuntimeError, ValueError) as error:
-                    st.error(str(error))
                 else:
-                    if ok and needs_confirmation:
-                        st.session_state["pending_signup_email"] = email.strip().lower()
-                        st.success(message)
-                        st.info(
-                            "Abra o link recebido por e-mail. A confirmação será processada "
-                            "quando você retornar a esta aplicação."
+                    try:
+                        redirect_to = build_auth_redirect_url("signup")
+                        ok, message, needs_confirmation = _sign_up_with_privacy_notice(
+                            client,
+                            full_name,
+                            email,
+                            password,
+                            confirm_password,
+                            redirect_to,
+                            notice_version,
                         )
-                    elif ok:
-                        try:
-                            user_response = client.auth.get_user()
-                            user = getattr(user_response, "user", None)
-                            if user:
-                                profile, profile_error = get_authenticated_profile(
-                                    client, str(user.id)
-                                )
-                                if profile:
-                                    st.session_state["current_profile"] = profile
-                                    st.success(message)
-                                    st.rerun()
-                                else:
-                                    st.error(profile_error or message)
-                            else:
-                                st.success(message + " Faça login para continuar.")
-                        except Exception:
-                            st.success(message + " Faça login para continuar.")
+                    except (RuntimeError, ValueError) as error:
+                        st.error(str(error))
                     else:
-                        st.error(message)
+                        if ok:
+                            st.session_state["register_form_version"] = form_version + 1
+                        if ok and needs_confirmation:
+                            st.session_state["pending_signup_email"] = email.strip().lower()
+                            st.success(message)
+                            st.info(
+                                "Abra o link recebido por e-mail. A confirmação será processada "
+                                "quando você retornar a esta aplicação."
+                            )
+                        elif ok:
+                            try:
+                                user_response = client.auth.get_user()
+                                user = getattr(user_response, "user", None)
+                                if user:
+                                    profile, profile_error = get_authenticated_profile(
+                                        client, str(user.id)
+                                    )
+                                    if profile:
+                                        st.session_state["current_profile"] = profile
+                                        st.success(message)
+                                        st.rerun()
+                                    else:
+                                        st.error(profile_error or message)
+                                else:
+                                    st.success(message + " Faça login para continuar.")
+                            except Exception:
+                                st.success(message + " Faça login para continuar.")
+                        else:
+                            st.error(message)
 
     with recovery_tab:
         st.subheader("Redefina sua senha")

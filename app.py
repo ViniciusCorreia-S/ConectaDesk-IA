@@ -54,6 +54,7 @@ from services.auth_service import (
     sign_in,
     sign_out,
     sign_up,
+    validate_email,
     verify_email_token_hash,
 )
 
@@ -256,55 +257,7 @@ def _sign_up_with_privacy_notice(
     redirect_to: str,
     notice_version: str,
 ):
-    """Envia a versão do aviso à função de cadastro sem presumir o nome do parâmetro.
-
-    O auth_service local atualizado deve aceitar um parâmetro de versão do aviso
-    (por exemplo, privacy_notice_version). A inspeção também permite compatibilidade
-    com variações de nomenclatura sem alterar o restante da autenticação.
-    """
-    import inspect
-
-    try:
-        parameters = inspect.signature(sign_up).parameters
-    except (TypeError, ValueError) as error:
-        raise RuntimeError(
-            "Não foi possível verificar a versão do serviço de autenticação. "
-            "Confira o arquivo services/auth_service.py atualizado."
-        ) from error
-
-    version_parameter = next(
-        (
-            name
-            for name in parameters
-            if "version" in name.lower()
-            and any(token in name.lower() for token in ("privacy", "notice", "aviso", "lgpd"))
-        ),
-        None,
-    )
-    accepts_kwargs = any(
-        parameter.kind == inspect.Parameter.VAR_KEYWORD
-        for parameter in parameters.values()
-    )
-    if version_parameter:
-        privacy_kwargs = {version_parameter: notice_version}
-    elif accepts_kwargs:
-        privacy_kwargs = {"privacy_notice_version": notice_version}
-    else:
-        raise RuntimeError(
-            "O serviço de autenticação não está preparado para registrar a versão do "
-            "Aviso de Privacidade. Confira se services/auth_service.py foi atualizado."
-        )
-
-    for name, parameter in parameters.items():
-        normalized = name.lower()
-        is_privacy_field = any(token in normalized for token in ("privacy", "notice", "aviso", "lgpd"))
-        is_acknowledgement = any(
-            token in normalized
-            for token in ("accept", "acknowledg", "acknowledgement", "agree", "consent", "ciente", "read")
-        )
-        if is_privacy_field and is_acknowledgement and name not in privacy_kwargs:
-            privacy_kwargs[name] = True
-
+    """Cria a conta informando a versão do Aviso de Privacidade apresentada."""
     return sign_up(
         client,
         full_name,
@@ -312,9 +265,8 @@ def _sign_up_with_privacy_notice(
         password,
         confirm_password,
         redirect_to,
-        **privacy_kwargs,
+        privacy_notice_version=notice_version,
     )
-
 
 def show_password_reset_screen(client) -> None:
     show_brand_title()
@@ -419,6 +371,11 @@ def show_auth_screen(client) -> None:
                     st.error(
                         "Para criar sua conta, leia o Aviso de Privacidade e marque a caixa de ciência."
                     )
+                elif not validate_email(email):
+                    st.error(
+                        "Somente aceitamos endereços de e-mail válidos. "
+                        "Confira o formato (ex.: nome@empresa.com)."
+                    )
                 else:
                     try:
                         redirect_to = build_auth_redirect_url("signup")
@@ -431,7 +388,7 @@ def show_auth_screen(client) -> None:
                             redirect_to,
                             notice_version,
                         )
-                    except (RuntimeError, ValueError) as error:
+                    except (RuntimeError, ValueError, TypeError) as error:
                         st.error(str(error))
                     else:
                         if ok:
